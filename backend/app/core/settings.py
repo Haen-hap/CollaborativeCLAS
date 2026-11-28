@@ -15,7 +15,7 @@ class Settings(BaseSettings):
     admin_allowed_cidrs: str = "127.0.0.1/32,::1/128,172.16.0.0/12,10.42.0.1/32"
     admin_secret_key: str
     admin_invite_code: str
-    admin_token_expire_seconds: int = 86400
+    admin_token_expire_seconds: int = 28800
 
     model_config = SettingsConfigDict(
         env_file=BASE_DIR / ".env",

@@ -63,6 +63,7 @@ services:
       - "80:80"
     volumes:
       - ./nginx/default.conf:/etc/nginx/conf.d/default.conf:ro
+      - ./nginx/security_headers.conf:/etc/nginx/security_headers.conf:ro
       - lan_info_data:/run/cclas-lan:ro
     depends_on:
       backend:

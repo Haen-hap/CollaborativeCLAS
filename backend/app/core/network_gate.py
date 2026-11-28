@@ -1,7 +1,10 @@
 import ipaddress
-from fastapi import HTTPException, Request, status
+from fastapi import Depends, HTTPException, Request, status
+from sqlalchemy.orm import Session
 
+from app.core.database import get_db
 from app.core.settings import settings
+from app.services.audit import record_audit_event
 
 TRUSTED_PROXY_NETWORKS = [
     ipaddress.ip_network("127.0.0.1/32"),
@@ -58,10 +61,20 @@ def is_ip_allowed(ip_str: str, allowed_cidrs_str: str) -> bool:
     return False
 
 
-def require_admin_network(request: Request) -> str:
+def require_admin_network(
+    request: Request, db: Session = Depends(get_db)
+) -> str:
     """FastAPI dependency: rejects unauthorized IPs with 403 Forbidden."""
     effective_ip = resolve_effective_ip(request)
     if not is_ip_allowed(effective_ip, settings.admin_allowed_cidrs):
+        record_audit_event(
+            db,
+            event_type="network_gate_denied",
+            client_ip=effective_ip,
+            path=request.url.path,
+            status_code=status.HTTP_403_FORBIDDEN,
+            details={"method": request.method},
+        )
         raise HTTPException(
             status_code=status.HTTP_403_FORBIDDEN,
             detail="Acceso restringido a la red administrativa autorizada",

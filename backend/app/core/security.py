@@ -44,10 +44,19 @@ def verify_pin_or_password(secret: str, stored_hash: str) -> bool:
         return False
 
 
-def create_signed_token(payload: dict[str, Any], secret_key: str, expires_in_seconds: int = 86400) -> str:
+def create_signed_token(
+    payload: dict[str, Any],
+    secret_key: str,
+    expires_in_seconds: int = 28800,
+    token_version: Optional[int] = None,
+) -> str:
     """Creates an HMAC-SHA256 signed bearer token using stdlib only."""
     token_payload = dict(payload)
     token_payload["exp"] = int(time.time()) + expires_in_seconds
+    if token_version is not None:
+        token_payload["tv"] = token_version
+    else:
+        token_payload.setdefault("tv", 1)
     raw_json = json.dumps(token_payload, separators=(",", ":"), sort_keys=True).encode("utf-8")
     payload_b64 = base64.urlsafe_b64encode(raw_json).decode("utf-8").rstrip("=")
     signature = hmac.new(secret_key.encode("utf-8"), payload_b64.encode("utf-8"), hashlib.sha256).digest()

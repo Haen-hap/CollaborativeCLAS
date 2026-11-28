@@ -20,6 +20,7 @@ from app.core.security import (
 )
 from app.core.settings import settings
 from app.models.admin_user import AdminUser
+from app.services.audit import record_audit_event
 from app.schemas.auth import (
     AdminUserOut,
     AuthStatusResponse,
@@ -66,6 +67,13 @@ def get_current_admin(
             detail="Usuario administrativo no encontrado o inactivo",
         )
 
+    tv = payload.get("tv")
+    if isinstance(tv, bool) or tv != user.token_version:
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="Token revocado o versión no válida",
+        )
+
     return user
 
 
@@ -96,6 +104,7 @@ def register_admin(
     _network: str = Depends(require_admin_network),
 ) -> TokenResponse:
     """Registers the first superadmin (bootstrap) or subsequent admins with invite code."""
+    effective_ip = _network
     bind = db.get_bind()
     if bind is not None and bind.dialect.name == "postgresql":
         db.execute(text("SELECT pg_advisory_xact_lock(:lock_id)"), {"lock_id": 4242001})
@@ -127,10 +136,24 @@ def register_admin(
             token_payload = verify_signed_token(token, settings.admin_secret_key)
             caller_id = token_payload.get("uid") if token_payload else None
             caller = db.get(AdminUser, caller_id) if caller_id else None
-            if caller and caller.is_active and caller.role == "superadmin":
+            tv = token_payload.get("tv") if token_payload else None
+            if (
+                caller
+                and caller.is_active
+                and caller.role == "superadmin"
+                and not isinstance(tv, bool)
+                and tv == caller.token_version
+            ):
                 is_authorized = True
 
         if not is_authorized:
+            record_audit_event(
+                db,
+                event_type="register_denied",
+                client_ip=effective_ip,
+                path=request.url.path,
+                status_code=status.HTTP_403_FORBIDDEN,
+            )
             raise HTTPException(
                 status_code=status.HTTP_403_FORBIDDEN,
                 detail="Código de invitación no válido o autorización requerida",
@@ -156,10 +179,21 @@ def register_admin(
         )
     db.refresh(new_user)
 
+    record_audit_event(
+        db,
+        event_type="admin_registered",
+        client_ip=effective_ip,
+        path=request.url.path,
+        status_code=status.HTTP_201_CREATED,
+        actor_id=new_user.id,
+        actor_email=new_user.email,
+    )
+
     token = create_signed_token(
         {"sub": new_user.email, "uid": new_user.id, "role": new_user.role},
         settings.admin_secret_key,
         settings.admin_token_expire_seconds,
+        token_version=new_user.token_version,
     )
 
     return TokenResponse(token=token, user=AdminUserOut.model_validate(new_user))
@@ -168,20 +202,39 @@ def register_admin(
 @router.post("/login", response_model=TokenResponse)
 def login_admin(
     payload: LoginRequest,
+    request: Request,
     db: Session = Depends(get_db),
     _network: str = Depends(require_admin_network),
 ) -> TokenResponse:
     """Verifies credentials against admin_users and returns a signed bearer token."""
+    effective_ip = _network
     email_clean = payload.email.lower().strip()
     user = db.query(AdminUser).filter(AdminUser.email == email_clean).first()
 
     if not user or not verify_pin_or_password(payload.pin, user.password_hash):
+        record_audit_event(
+            db,
+            event_type="login_failed",
+            client_ip=effective_ip,
+            path=request.url.path,
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            actor_email=email_clean,
+        )
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
             detail="Credenciales incorrectas",
         )
 
     if not user.is_active:
+        record_audit_event(
+            db,
+            event_type="login_inactive",
+            client_ip=effective_ip,
+            path=request.url.path,
+            status_code=status.HTTP_403_FORBIDDEN,
+            actor_id=user.id,
+            actor_email=user.email,
+        )
         raise HTTPException(
             status_code=status.HTTP_403_FORBIDDEN,
             detail="Usuario administrativo desactivado",
@@ -191,10 +244,21 @@ def login_admin(
     db.commit()
     db.refresh(user)
 
+    record_audit_event(
+        db,
+        event_type="login_success",
+        client_ip=effective_ip,
+        path=request.url.path,
+        status_code=status.HTTP_200_OK,
+        actor_id=user.id,
+        actor_email=user.email,
+    )
+
     token = create_signed_token(
         {"sub": user.email, "uid": user.id, "role": user.role},
         settings.admin_secret_key,
         settings.admin_token_expire_seconds,
+        token_version=user.token_version,
     )
 
     return TokenResponse(token=token, user=AdminUserOut.model_validate(user))
@@ -207,5 +271,36 @@ def get_current_admin_info(current_admin: AdminUser = Depends(get_current_admin)
 
 
 @router.post("/logout")
-def logout_admin(_network: str = Depends(require_admin_network)) -> dict:
+def logout_admin(
+    request: Request,
+    authorization: Optional[str] = Header(default=None),
+    x_admin_token: Optional[str] = Header(default=None),
+    db: Session = Depends(get_db),
+    effective_ip: str = Depends(require_admin_network),
+) -> dict:
+    """Revokes the presented token immediately by bumping the user's token version."""
+    raw_token = None
+    if authorization and authorization.lower().startswith("bearer "):
+        raw_token = authorization[7:].strip()
+    elif x_admin_token:
+        raw_token = x_admin_token.strip()
+
+    if raw_token:
+        payload = verify_signed_token(raw_token, settings.admin_secret_key)
+        user_id = payload.get("uid") if payload else None
+        tv = payload.get("tv") if payload else None
+        user = db.get(AdminUser, user_id) if user_id else None
+        if user and user.is_active and not isinstance(tv, bool) and tv == user.token_version:
+            user.token_version += 1
+            db.commit()
+            record_audit_event(
+                db,
+                event_type="logout",
+                client_ip=effective_ip,
+                path=request.url.path,
+                status_code=status.HTTP_200_OK,
+                actor_id=user.id,
+                actor_email=user.email,
+            )
+
     return {"ok": True}

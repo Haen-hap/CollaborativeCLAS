@@ -3,6 +3,7 @@ from pydantic import ValidationError
 from sqlalchemy.exc import IntegrityError
 
 from app.models.admin_user import AdminUser
+from app.models.audit_log import AuditLog
 from app.core.security import create_signed_token, hash_pin_or_password
 from app.core.settings import Settings, settings
 
@@ -441,3 +442,140 @@ def test_admin_dashboard_stats_requires_auth_and_network_gate(test_client, db_se
         "yellow": 0,
         "green": 1,
     }
+
+
+def test_logout_with_bearer_token_revokes_token_immediately(test_client, db_session):
+    user = AdminUser(
+        name="Logout User",
+        email="logout-revoke@cclas.org",
+        password_hash=hash_pin_or_password("logout-pass-123"),
+        role="admin",
+        is_active=True,
+    )
+    db_session.add(user)
+    db_session.commit()
+    db_session.refresh(user)
+    original_version = user.token_version
+
+    token = create_signed_token(
+        {"sub": user.email, "uid": user.id, "role": user.role},
+        settings.admin_secret_key,
+        token_version=user.token_version,
+    )
+    headers = {"Authorization": f"Bearer {token}"}
+
+    assert test_client.get("/api/auth/me", headers=headers).status_code == 200
+
+    res_logout = test_client.post("/api/auth/logout", headers=headers)
+    assert res_logout.status_code == 200
+    assert res_logout.json() == {"ok": True}
+
+    db_session.refresh(user)
+    assert user.token_version == original_version + 1
+
+    for path in ("/api/auth/me", "/analytics/summary"):
+        res_protected = test_client.get(path, headers=headers)
+        assert res_protected.status_code == 401
+
+
+def test_token_with_forged_or_stale_tv_is_rejected(test_client, db_session):
+    user = AdminUser(
+        name="Token Version User",
+        email="token-version@cclas.org",
+        password_hash=hash_pin_or_password("token-version-pass"),
+        role="admin",
+        is_active=True,
+    )
+    db_session.add(user)
+    db_session.commit()
+    db_session.refresh(user)
+
+    token_payload = {"sub": user.email, "uid": user.id, "role": user.role}
+    stale_token = create_signed_token(
+        token_payload, settings.admin_secret_key, token_version=user.token_version - 1
+    )
+    future_token = create_signed_token(
+        token_payload, settings.admin_secret_key, token_version=user.token_version + 1
+    )
+    bool_token = create_signed_token(
+        token_payload, settings.admin_secret_key, token_version=True
+    )
+
+    for token in (stale_token, future_token, bool_token):
+        res = test_client.get(
+            "/api/auth/me", headers={"Authorization": f"Bearer {token}"}
+        )
+        assert res.status_code == 401
+
+    valid_token = create_signed_token(
+        token_payload, settings.admin_secret_key, token_version=user.token_version
+    )
+    res_valid = test_client.get(
+        "/api/auth/me", headers={"Authorization": f"Bearer {valid_token}"}
+    )
+    assert res_valid.status_code == 200
+
+
+def test_revoked_superadmin_token_cannot_register_admin(test_client, db_session):
+    first = test_client.post(
+        "/api/auth/register",
+        json={"name": "Root Admin", "email": "root@cclas.org", "pin": "root-pass-123"},
+    )
+    assert first.status_code == 201
+    headers = {"Authorization": f"Bearer {first.json()['token']}"}
+
+    assert test_client.post("/api/auth/logout", headers=headers).status_code == 200
+
+    res_register = test_client.post(
+        "/api/auth/register",
+        json={"name": "Second Admin", "email": "second@cclas.org", "pin": "pass1234"},
+        headers=headers,
+    )
+    assert res_register.status_code == 403
+
+
+def test_audit_logs_persist_for_auth_events(test_client, db_session):
+    user = AdminUser(
+        name="Audit User",
+        email="audit@cclas.org",
+        password_hash=hash_pin_or_password("audit-pass-123"),
+        role="admin",
+        is_active=True,
+    )
+    db_session.add(user)
+    db_session.commit()
+    db_session.refresh(user)
+
+    res_failed = test_client.post(
+        "/api/auth/login", json={"email": user.email, "pin": "wrong-pin"}
+    )
+    assert res_failed.status_code == 401
+
+    res_success = test_client.post(
+        "/api/auth/login", json={"email": user.email, "pin": "audit-pass-123"}
+    )
+    assert res_success.status_code == 200
+    token = res_success.json()["token"]
+
+    res_logout = test_client.post(
+        "/api/auth/logout", headers={"Authorization": f"Bearer {token}"}
+    )
+    assert res_logout.status_code == 200
+
+    res_denied = test_client.get(
+        "/api/auth/me",
+        headers={
+            "X-Real-IP": "10.42.0.53",
+            "Authorization": f"Bearer {token}",
+        },
+    )
+    assert res_denied.status_code == 403
+
+    events = {
+        (row.event_type, row.client_ip, row.path, row.status_code)
+        for row in db_session.query(AuditLog).all()
+    }
+    assert ("login_failed", "127.0.0.1", "/api/auth/login", 401) in events
+    assert ("login_success", "127.0.0.1", "/api/auth/login", 200) in events
+    assert ("logout", "127.0.0.1", "/api/auth/logout", 200) in events
+    assert ("network_gate_denied", "10.42.0.53", "/api/auth/me", 403) in events
