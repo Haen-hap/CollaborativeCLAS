@@ -6,7 +6,9 @@ FORBIDDEN_FRAGMENTS = ("cedula", "cédula", "dni", "email", "correo", "phone", "
                        "direccion", "dirección", "passport", "pasaporte", "birth", "nacimiento", "surname",
                        "apellido", "nombre", "ssn", "username", "password")
 FORBIDDEN_EXACT = {"name", "full_name", "first_name", "last_name", "ip", "ip_address", "device_id", "user_agent"}
-ALLOWED = {("zones", "name"), ("kiosks", "name"), ("access_points", "name")}  # nombres de lugares, no de personas
+ALLOWED = {("zones", "name"), ("kiosks", "name"), ("access_points", "name"),
+           # Cuentas operativas de administradores (no participantes): credenciales y bitácora de auditoría
+           ("admin_users", "name"), ("admin_users", "email"), ("admin_users", "password_hash"), ("audit_logs", "actor_email")}  # nombres de lugares, no de personas
 
 GAME_SESSION_COLUMNS = {
     "session_id", "kiosk_id", "origin", "assisted_mode", "age_range", "work_status", "schooling_level", "zone_code",

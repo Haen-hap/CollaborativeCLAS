@@ -4,6 +4,7 @@ from sqlalchemy.orm import Session
 
 from app.core.database import get_db
 from app.core.settings import settings
+from app.models.runtime_config import RuntimeConfig
 from app.services.audit import record_audit_event
 
 TRUSTED_PROXY_NETWORKS = [
@@ -61,12 +62,29 @@ def is_ip_allowed(ip_str: str, allowed_cidrs_str: str) -> bool:
     return False
 
 
+def get_effective_admin_cidrs(db: Session) -> tuple[list[str], str]:
+    """Reads the current database policy, falling back to the environment default."""
+    config = (
+        db.query(RuntimeConfig)
+        .filter(RuntimeConfig.id == 1)
+        .populate_existing()
+        .first()
+    )
+    if config is not None and config.allowed_admin_cidrs is not None:
+        return list(config.allowed_admin_cidrs), "database"
+    return (
+        [cidr.strip() for cidr in settings.admin_allowed_cidrs.split(",") if cidr.strip()],
+        "env_default",
+    )
+
+
 def require_admin_network(
     request: Request, db: Session = Depends(get_db)
 ) -> str:
     """FastAPI dependency: rejects unauthorized IPs with 403 Forbidden."""
     effective_ip = resolve_effective_ip(request)
-    if not is_ip_allowed(effective_ip, settings.admin_allowed_cidrs):
+    allowed_cidrs, _source = get_effective_admin_cidrs(db)
+    if not is_ip_allowed(effective_ip, ",".join(allowed_cidrs)):
         record_audit_event(
             db,
             event_type="network_gate_denied",

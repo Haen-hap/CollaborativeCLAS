@@ -8,6 +8,7 @@ from sqlalchemy.orm import Session
 
 from app.core.database import get_db
 from app.core.network_gate import (
+    get_effective_admin_cidrs,
     is_ip_allowed,
     require_admin_network,
     resolve_effective_ip,
@@ -81,7 +82,8 @@ def get_current_admin(
 def get_auth_status(request: Request, db: Session = Depends(get_db)) -> AuthStatusResponse:
     """Returns network authorization state and whether admin users exist."""
     effective_ip = resolve_effective_ip(request)
-    network_ok = is_ip_allowed(effective_ip, settings.admin_allowed_cidrs)
+    allowed_cidrs, _source = get_effective_admin_cidrs(db)
+    network_ok = is_ip_allowed(effective_ip, ",".join(allowed_cidrs))
     has_admins = (
         db.query(func.count(AdminUser.id))
         .filter(AdminUser.is_active.is_(True))
