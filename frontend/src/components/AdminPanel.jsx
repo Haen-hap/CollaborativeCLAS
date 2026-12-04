@@ -1,10 +1,10 @@
-import { useCallback, useEffect, useState } from "react";
-import AdminDashboard from "./AdminDashboard";
-import IntelligenceDashboard from "./admin/IntelligenceDashboard";
+import { useEffect, useState } from "react";
+import AuditLogTable from "./admin/AuditLogTable";
+import BackupStatus from "./admin/BackupStatus";
+import NetworkConfig from "./admin/NetworkConfig";
 import {
   clearAdminAuthSession,
   getAdminAuthToken,
-  getAdminDashboardStats,
   getAdminMe,
   getStoredAdminUser,
   logoutAdmin,
@@ -12,7 +12,7 @@ import {
 import { LanguageSelector, useI18n } from "../utils/i18n";
 import "./AnalyticsDashboard.css";
 
-const adminPageKeys = ["dashboard", "intelligence", "results", "questions"];
+const adminPageKeys = ["audit", "backup", "network"];
 
 const gateErrorStyle = {
   background: "#ef44441a",
@@ -29,12 +29,8 @@ export default function AdminPanel() {
   const { t } = useI18n();
   const [currentUser, setCurrentUser] = useState(getStoredAdminUser);
   const [authState, setAuthState] = useState("checking");
-  const authenticated = authState === "authenticated";
   const restrictedNetwork = authState === "forbidden";
-  const [activePage, setActivePage] = useState("dashboard");
-  const [dashboardStats, setDashboardStats] = useState(null);
-  const [dashboardLoading, setDashboardLoading] = useState(false);
-  const [dashboardError, setDashboardError] = useState(null);
+  const [activePage, setActivePage] = useState("audit");
 
   useEffect(() => {
     let active = true;
@@ -71,51 +67,6 @@ export default function AdminPanel() {
       active = false;
     };
   }, []);
-
-  const loadDashboardStats = useCallback(
-    async (signal) => {
-      if (!authenticated) return;
-      setDashboardLoading(true);
-      setDashboardError(null);
-      setDashboardStats(null);
-
-      try {
-        const stats = await getAdminDashboardStats({ signal });
-        setDashboardStats(stats);
-      } catch (error) {
-        if (error?.status === 401) {
-          if (error?.sessionCleared || !getAdminAuthToken()) {
-            clearAdminAuthSession();
-            setAuthState("checking");
-            window.location.replace("/login?next=/admin");
-          }
-          return;
-        }
-        if (error?.status === 403) {
-          setAuthState("forbidden");
-          return;
-        }
-        if (error.name !== "AbortError") {
-          setDashboardError(error.message);
-        }
-      } finally {
-        if (!signal?.aborted) {
-          setDashboardLoading(false);
-        }
-      }
-    },
-    [authenticated],
-  );
-
-  useEffect(() => {
-    if (!authenticated || activePage !== "dashboard") {
-      return undefined;
-    }
-
-    const controller = new AbortController();
-    loadDashboardStats(controller.signal);
-    return () => controller.abort();
-  }, [activePage, authenticated, loadDashboardStats]);
 
   if (authState === "checking") {
     return (
@@ -184,9 +135,14 @@ export default function AdminPanel() {
           ))}
         </nav>
 
-        <a className="admin-back-link" href="/">
-          {t("admin.panel.backLink")}
-        </a>
+        <div className="admin-sidebar-links">
+          <a className="admin-back-link" href="/datos">
+            {t("admin.panel.toAnalytics")}
+          </a>
+          <a className="admin-back-link" href="/">
+            {t("admin.panel.backLink")}
+          </a>
+        </div>
       </aside>
 
       <main className="admin-main">
@@ -217,32 +173,21 @@ export default function AdminPanel() {
                 👤 {currentUser.name}
               </span>
             )}
+            <a className="admin-header-link" href="/datos">
+              {t("admin.panel.toAnalytics")}
+            </a>
             <button
               type="button"
+              className="admin-logout-button"
               onClick={async () => {
                 await logoutAdmin();
                 window.location.href = "/login?next=/admin";
               }}
-              style={{
-                background: "rgba(239, 68, 68, 0.15)",
-                border: "1px solid rgba(239, 68, 68, 0.4)",
-                color: "#f87171",
-                padding: "4px 10px",
-                borderRadius: "8px",
-                fontSize: "12px",
-                fontWeight: 600,
-                cursor: "pointer",
-                marginRight: "8px",
-              }}
             >
-              Cerrar sesión
+              {t("admin.panel.logout")}
             </button>
             <span className="admin-preview-badge">
-              {activePage === "intelligence"
-                ? t("admin.panel.badgePreMl")
-                : activePage === "dashboard" && dashboardStats
-                  ? t("admin.panel.badgeLive")
-                  : t("admin.panel.badgeWorkspace")}
+              {t("admin.panel.badgeWorkspace")}
             </span>
             <LanguageSelector />
           </div>
@@ -255,24 +200,9 @@ export default function AdminPanel() {
         >
           <h3 id="admin-content-title">{t(`admin.pages.${activePage}.label`)}</h3>
 
-          {activePage === "dashboard" ? (
-            <AdminDashboard
-              stats={dashboardStats}
-              isLoading={dashboardLoading}
-              error={dashboardError}
-              onRefresh={() => loadDashboardStats()}
-            />
-          ) : activePage === "intelligence" ? (
-            <IntelligenceDashboard />
-          ) : (
-            <>
-              <p>{t(`admin.pages.${activePage}.placeholder`)}</p>
-
-              <div className="admin-placeholder-note">
-                {t("admin.panel.placeholderNote")}
-              </div>
-            </>
-          )}
+          {activePage === "audit" && <AuditLogTable />}
+          {activePage === "backup" && <BackupStatus />}
+          {activePage === "network" && <NetworkConfig user={currentUser} />}
         </section>
       </main>
     </div>

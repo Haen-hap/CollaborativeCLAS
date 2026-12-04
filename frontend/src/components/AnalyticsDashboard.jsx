@@ -627,6 +627,14 @@ export default function AnalyticsDashboard() {
                 <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M12 21s-6-5.2-6-10a6 6 0 0 1 12 0c0 4.8-6 10-6 10z" /><circle cx="12" cy="11" r="2" /></svg>
                 {t("analytics.tabs.territorial")}
               </button>
+              <span
+                className="analytics-tab-btn is-disabled"
+                aria-disabled="true"
+                title={t("analytics.tabs.mapDisabledTitle")}
+              >
+                <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M9 18l-6 3V6l6-3 6 3 6-3v15l-6 3-6-3z" /><path d="M9 3v15" /><path d="M15 6v15" /></svg>
+                {t("analytics.tabs.map")}
+              </span>
             </nav>
           </div>
 
@@ -650,6 +658,9 @@ export default function AnalyticsDashboard() {
                   👤 {currentUser.name}
                 </span>
               )}
+              <a className="analytics-header-link" href="/admin">
+                {t("analytics.header.adminLink")}
+              </a>
               <button type="button" onClick={handleSimulation} title={t("analytics.actions.simulateTitle")} aria-label={t("analytics.actions.simulateAria")}>{t("analytics.actions.simulate")}</button>
               <button type="button" onClick={handleRestore} title={t("analytics.actions.restoreTitle")} aria-label={t("analytics.actions.restoreAria")}>{t("analytics.actions.restore")}</button>
               <button type="button" className="is-export" onClick={handleExportCsv} title={t("analytics.actions.csvTitle")} aria-label={t("analytics.actions.csvAria")}>CSV</button>

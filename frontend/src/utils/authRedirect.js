@@ -2,7 +2,7 @@ const AUTH_GATE_PATHS = new Set(["/login", "/register"]);
 
 export function sanitizeNextUrl(
   rawNext,
-  fallback = "/admin",
+  fallback = "/datos",
   origin = typeof window !== "undefined" ? window.location.origin : "http://localhost",
 ) {
   if (typeof rawNext !== "string") return fallback;

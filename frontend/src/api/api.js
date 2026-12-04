@@ -248,3 +248,44 @@ export async function getAdminDashboardStats({ signal } = {}) {
   });
   return handleResponse(response, "Failed to load dashboard statistics", token);
 }
+
+export async function getAdminAuditLogs({ limit = 50, signal } = {}) {
+  const token = getAdminAuthToken();
+  const response = await fetch(
+    `${API_URL}/api/admin/ops/audit-logs?limit=${encodeURIComponent(limit)}`,
+    {
+      headers: getAuthHeaders({}, token),
+      signal,
+    },
+  );
+  return handleResponse(response, "Failed to load audit logs", token);
+}
+
+export async function getAdminBackupStatus({ signal } = {}) {
+  const token = getAdminAuthToken();
+  const response = await fetch(`${API_URL}/api/admin/ops/backup-status`, {
+    headers: getAuthHeaders({}, token),
+    signal,
+  });
+  return handleResponse(response, "Failed to load backup status", token);
+}
+
+export async function getAdminNetworkConfig({ signal } = {}) {
+  const token = getAdminAuthToken();
+  const response = await fetch(`${API_URL}/api/admin/ops/network-config`, {
+    headers: getAuthHeaders({}, token),
+    signal,
+  });
+  return handleResponse(response, "Failed to load network configuration", token);
+}
+
+export async function updateAdminNetworkConfig(payload, { signal } = {}) {
+  const token = getAdminAuthToken();
+  const response = await fetch(`${API_URL}/api/admin/ops/network-config`, {
+    method: "PUT",
+    headers: getAuthHeaders({ "Content-Type": "application/json" }, token),
+    body: JSON.stringify(payload),
+    signal,
+  });
+  return handleResponse(response, "Failed to update network configuration", token);
+}

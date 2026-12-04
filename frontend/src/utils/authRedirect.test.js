@@ -3,7 +3,7 @@ import test from "node:test";
 import { sanitizeNextUrl } from "./authRedirect.js";
 
 const ORIGIN = "http://localhost";
-const FALLBACK = "/admin";
+const FALLBACK = "/datos";
 
 function sanitize(rawNext) {
   return sanitizeNextUrl(rawNext, FALLBACK, ORIGIN);
@@ -61,6 +61,12 @@ test("control characters and missing values fall back", () => {
   for (const rawNext of rejected) {
     assert.equal(sanitize(rawNext), FALLBACK);
   }
+});
+
+test("default fallback after login points to /datos", () => {
+  assert.equal(sanitizeNextUrl("//evil.com", undefined, ORIGIN), "/datos");
+  assert.equal(sanitizeNextUrl("/login", undefined, ORIGIN), "/datos");
+  assert.equal(sanitizeNextUrl("/datos?tab=ai", undefined, ORIGIN), "/datos?tab=ai");
 });
 
 test("custom fallback and origin are honored", () => {
