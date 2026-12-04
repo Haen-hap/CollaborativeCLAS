@@ -49,6 +49,10 @@ const CATEGORY_META = [
   { key: "c3_mobile_icons", label: "C3", nameKey: "analytics.competency.c3", max: 2 },
   { key: "c4_cybersecurity", label: "C4", nameKey: "analytics.competency.c4", max: 3 },
 ];
+const MAX_TOTAL_SCORE = CATEGORY_META.reduce(
+  (sum, category) => sum + category.max,
+  0,
+);
 
 const STATUS_META = {
   RED: {
@@ -93,6 +97,31 @@ function competencyStatus(ratio, t) {
   return { label: t("analytics.competency.status.stable"), tone: "success" };
 }
 
+function competencyChartColor(percent) {
+  if (percent < 45) return "#EF4444";
+  if (percent <= 70) return "#F59E0B";
+  if (percent <= 85) return "#00A3E0";
+  return "#0072CE";
+}
+
+function buildDemoEvolution(totalSessions, averageScorePercentage, nowLabel) {
+  const scoreOffsets = [-17, -12, -14, -8, -10, -4, -6, 2, -1, 4, 6, 0];
+  return scoreOffsets.map((offset, index) => ({
+    label:
+      index === scoreOffsets.length - 1
+        ? nowLabel
+        : `-${scoreOffsets.length - index - 1}d`,
+    sessions: Math.max(
+      1,
+      Math.round((totalSessions * (index + 1)) / scoreOffsets.length),
+    ),
+    averagePercentage: Math.max(
+      0,
+      Math.min(100, round(averageScorePercentage + offset)),
+    ),
+  }));
+}
+
 function emptySummary() {
   return {
     funnel: {
@@ -101,6 +130,7 @@ function emptySummary() {
       abandoned_sessions: 0,
     },
     classifications: { red: 0, yellow: 0, green: 0 },
+    average_score_percentage: null,
     category_averages: {
       c1_visual_signs: 0,
       c2_sentence_comprehension: 0,
@@ -149,6 +179,14 @@ function generateSimulation() {
       c4_cybersecurity: 1.1,
     },
   };
+  summary.average_score_percentage = round(
+    (Object.values(summary.category_averages).reduce(
+      (sum, value) => sum + value,
+      0,
+    ) /
+      MAX_TOTAL_SCORE) *
+      100,
+  );
 
   return {
     summary,
@@ -176,6 +214,10 @@ function normalizeLiveSummary(summary) {
         yellow: getCount("yellow"),
         green: getCount("green"),
       },
+      average_score_percentage:
+        typeof summary.average_score_percentage === "number"
+          ? summary.average_score_percentage
+          : null,
       category_averages: summary.category_averages
         ? {
             c1_visual_signs: round(summary.category_averages.c1_visual_signs),
@@ -232,6 +274,7 @@ export default function AnalyticsDashboard() {
   const [activeTab, setActiveTab] = useState("general");
   const [summary, setSummary] = useState(emptySummary);
   const [zones, setZones] = useState([]);
+  const [onlyZonesWithData, setOnlyZonesWithData] = useState(false);
   const [source, setSource] = useState(LOADING_SOURCE);
   const [loading, setLoading] = useState(false);
   const [apiError, setApiError] = useState("");
@@ -334,6 +377,11 @@ export default function AnalyticsDashboard() {
       completionRate: total ? (completed / total) * 100 : 0,
       abandonmentRate: total ? (abandoned / total) * 100 : 0,
       globalAverage: totalScore,
+      averageScorePercentage:
+        typeof summary.average_score_percentage === "number" &&
+        Number.isFinite(summary.average_score_percentage)
+          ? summary.average_score_percentage
+          : (totalScore / MAX_TOTAL_SCORE) * 100,
     };
   }, [summary]);
 
@@ -347,6 +395,68 @@ export default function AnalyticsDashboard() {
   );
 
   const redZones = zones.filter((zone) => zone.status === "RED");
+  const visibleZones = onlyZonesWithData
+    ? zones.filter((zone) => zone.total_sessions > 0)
+    : zones;
+  const competencyBars = CATEGORY_META.map((category) => {
+    const value = Number(summary.category_averages[category.key] || 0);
+    const percent = category.max ? (value / category.max) * 100 : 0;
+    return {
+      ...category,
+      percent,
+      color: competencyChartColor(percent),
+    };
+  });
+  const completedSessions = summary.funnel.completed_sessions;
+  const evolutionSeries =
+    source === SIMULATED_SOURCE
+      ? buildDemoEvolution(
+          completedSessions,
+          metrics.averageScorePercentage,
+          t("analytics.charts.now"),
+        )
+      : source === LIVE_SOURCE && completedSessions > 0
+        ? [
+            {
+              label: t("analytics.charts.now"),
+              sessions: completedSessions,
+              averagePercentage: metrics.averageScorePercentage,
+            },
+          ]
+        : [];
+  const maxEvolutionSessions = Math.max(
+    1,
+    ...evolutionSeries.map((point) => point.sessions),
+  );
+  const chartsAvailable =
+    source === LIVE_SOURCE || source === SIMULATED_SOURCE;
+  const evolutionPoints = evolutionSeries.map((point, index) => {
+    const left = 46;
+    const right = 514;
+    const top = 26;
+    const bottom = 190;
+    const x =
+      evolutionSeries.length === 1
+        ? (left + right) / 2
+        : left + (index / (evolutionSeries.length - 1)) * (right - left);
+    return {
+      ...point,
+      x,
+      yScore: bottom - (point.averagePercentage / 100) * (bottom - top),
+      ySessions:
+        bottom - (point.sessions / maxEvolutionSessions) * (bottom - top),
+    };
+  });
+  const scoreLinePath = evolutionPoints
+    .map((point, index) => `${index === 0 ? "M" : "L"} ${point.x} ${point.yScore}`)
+    .join(" ");
+  const scoreAreaPath =
+    evolutionPoints.length > 1
+      ? `${scoreLinePath} L ${evolutionPoints[evolutionPoints.length - 1].x} 190 L ${evolutionPoints[0].x} 190 Z`
+      : "";
+  const sessionsLinePath = evolutionPoints
+    .map((point, index) => `${index === 0 ? "M" : "L"} ${point.x} ${point.ySessions}`)
+    .join(" ");
 
   const handleSimulation = async () => {
     setLoading(true);
@@ -720,6 +830,246 @@ export default function AnalyticsDashboard() {
               </article>
             </section>
 
+            <section
+              className="analytics-executive-charts"
+              aria-label={t("analytics.charts.aria")}
+            >
+              <article className="analytics-panel analytics-chart-panel">
+                <div className="analytics-panel-heading">
+                  <div>
+                    <p className="analytics-eyebrow">{t("analytics.charts.competencyEyebrow")}</p>
+                    <h2>{t("analytics.charts.competencyTitle")}</h2>
+                  </div>
+                </div>
+                {chartsAvailable ? (
+                  <>
+                    <svg
+                      className="analytics-chart-svg analytics-competency-chart"
+                      viewBox="0 0 420 224"
+                      role="img"
+                      aria-label={t("analytics.charts.competencyAria")}
+                    >
+                      {[0, 25, 50, 75, 100].map((value) => {
+                        const y = 174 - value * 1.48;
+                        return (
+                          <g key={value}>
+                            <line
+                              className="analytics-chart-gridline"
+                              x1="44"
+                              x2="408"
+                              y1={y}
+                              y2={y}
+                            />
+                            <text
+                              className="analytics-chart-axis-label"
+                              x="36"
+                              y={y + 4}
+                              textAnchor="end"
+                            >
+                              {value}%
+                            </text>
+                          </g>
+                        );
+                      })}
+                      {competencyBars.map((bar, index) => {
+                        const x = 68 + index * 88;
+                        const height = (bar.percent / 100) * 148;
+                        return (
+                          <g key={bar.key}>
+                            <rect
+                              x={x}
+                              y={174 - height}
+                              width="50"
+                              height={height}
+                              rx="5"
+                              fill={bar.color}
+                            />
+                            <text
+                              className="analytics-chart-value"
+                              x={x + 25}
+                              y={Math.max(18, 174 - height - 8)}
+                              textAnchor="middle"
+                            >
+                              {round(bar.percent)}%
+                            </text>
+                            <text
+                              className="analytics-chart-category"
+                              x={x + 25}
+                              y="198"
+                              textAnchor="middle"
+                            >
+                              {bar.label}
+                            </text>
+                          </g>
+                        );
+                      })}
+                    </svg>
+                    <ul className="analytics-chart-legend">
+                      {competencyBars.map((bar) => (
+                        <li key={bar.key}>
+                          <span
+                            className="analytics-chart-swatch"
+                            style={{ backgroundColor: bar.color }}
+                            aria-hidden="true"
+                          />
+                          <span>{bar.label} · {t(bar.nameKey)}</span>
+                        </li>
+                      ))}
+                    </ul>
+                  </>
+                ) : (
+                  <p className="analytics-chart-empty" role="status">
+                    {t(
+                      source === API_ERROR_SOURCE
+                        ? "analytics.charts.apiError"
+                        : "analytics.charts.loading",
+                    )}
+                  </p>
+                )}
+              </article>
+
+              <article className="analytics-panel analytics-chart-panel">
+                <div className="analytics-panel-heading">
+                  <div>
+                    <p className="analytics-eyebrow">{t("analytics.charts.evolutionEyebrow")}</p>
+                    <h2>{t("analytics.charts.evolutionTitle")}</h2>
+                  </div>
+                </div>
+                {chartsAvailable ? (
+                  <>
+                    <svg
+                      className="analytics-chart-svg analytics-evolution-chart"
+                      viewBox="0 0 560 244"
+                      role="img"
+                      aria-label={t("analytics.charts.evolutionAria")}
+                    >
+                      <defs>
+                        <linearGradient
+                          id="analytics-evolution-area"
+                          x1="0"
+                          x2="0"
+                          y1="0"
+                          y2="1"
+                        >
+                          <stop offset="0%" stopColor="#0072CE" stopOpacity="0.28" />
+                          <stop offset="100%" stopColor="#00A3E0" stopOpacity="0.03" />
+                        </linearGradient>
+                      </defs>
+                      {[0, 50, 100].map((value) => {
+                        const y = 190 - value * 1.64;
+                        return (
+                          <g key={value}>
+                            <line
+                              className="analytics-chart-gridline"
+                              x1="46"
+                              x2="514"
+                              y1={y}
+                              y2={y}
+                            />
+                            <text className="analytics-chart-axis-label" x="38" y={y + 4} textAnchor="end">
+                              {value}%
+                            </text>
+                          </g>
+                        );
+                      })}
+                      <text className="analytics-chart-axis-label" x="520" y="30">
+                        {maxEvolutionSessions}
+                      </text>
+                      <text className="analytics-chart-axis-label" x="520" y="194">0</text>
+                      {scoreAreaPath && (
+                        <path d={scoreAreaPath} fill="url(#analytics-evolution-area)" />
+                      )}
+                      {scoreLinePath && (
+                        <path
+                          className="analytics-evolution-score-line"
+                          d={scoreLinePath}
+                        />
+                      )}
+                      {evolutionPoints.length > 1 && (
+                        <path
+                          className="analytics-evolution-session-line"
+                          d={sessionsLinePath}
+                        />
+                      )}
+                      {evolutionPoints.map((point, index) => (
+                        <g key={`${point.label}-${index}`}>
+                          <circle
+                            className="analytics-evolution-score-point"
+                            cx={point.x}
+                            cy={point.yScore}
+                            r="4"
+                          >
+                            <title>
+                              {point.label}: {round(point.averagePercentage)}%{" "}
+                              {t("analytics.charts.average")} · {point.sessions}{" "}
+                              {t("analytics.charts.evaluations")}
+                            </title>
+                          </circle>
+                          {evolutionPoints.length > 1 && (
+                            <circle
+                              className="analytics-evolution-session-point"
+                              cx={point.x}
+                              cy={point.ySessions}
+                              r="3"
+                            />
+                          )}
+                        </g>
+                      ))}
+                      {evolutionPoints
+                        .filter(
+                          (_, index) =>
+                            index === 0 ||
+                            index === Math.floor((evolutionPoints.length - 1) / 2) ||
+                            index === evolutionPoints.length - 1,
+                        )
+                        .map((point, index) => (
+                          <text
+                            className="analytics-chart-axis-label"
+                            key={`${point.label}-axis-${index}`}
+                            x={point.x}
+                            y="222"
+                            textAnchor="middle"
+                          >
+                            {point.label}
+                          </text>
+                        ))}
+                    </svg>
+                    <div className="analytics-evolution-legend">
+                      <span>
+                        <i className="is-score" aria-hidden="true" />
+                        {t("analytics.charts.average")}
+                      </span>
+                      <span>
+                        <i className="is-sessions" aria-hidden="true" />
+                        {t("analytics.charts.evaluations")}
+                      </span>
+                    </div>
+                  </>
+                ) : (
+                  <p className="analytics-chart-empty" role="status">
+                    {t(
+                      source === API_ERROR_SOURCE
+                        ? "analytics.charts.apiError"
+                        : "analytics.charts.loading",
+                    )}
+                  </p>
+                )}
+                <p className="analytics-chart-note" role="status">
+                  {source === SIMULATED_SOURCE
+                    ? t("analytics.charts.demoNote")
+                    : source === LIVE_SOURCE
+                      ? completedSessions === 0
+                        ? t("analytics.charts.liveNoSessions")
+                        : completedSessions < 5
+                          ? t("analytics.charts.liveFewSessions", {
+                              count: completedSessions,
+                            })
+                          : t("analytics.charts.liveAggregateOnly")
+                    : ""}
+                </p>
+              </article>
+            </section>
+
             <section className="analytics-bento">
               <article className="analytics-panel analytics-traffic-panel">
                 <div className="analytics-panel-heading">
@@ -826,11 +1176,24 @@ export default function AnalyticsDashboard() {
               </article>
 
               <article className="analytics-panel analytics-zones-panel">
-                <div className="analytics-panel-heading"><div><p className="analytics-eyebrow">{t("analytics.zones.eyebrow")}</p><h2>{t("analytics.zones.title")}</h2></div></div>
+                <div className="analytics-panel-heading">
+                  <div>
+                    <p className="analytics-eyebrow">{t("analytics.zones.eyebrow")}</p>
+                    <h2>{t("analytics.zones.title")}</h2>
+                  </div>
+                  <button
+                    type="button"
+                    className="analytics-zones-toggle"
+                    aria-pressed={onlyZonesWithData}
+                    onClick={() => setOnlyZonesWithData((current) => !current)}
+                  >
+                    {t("analytics.zones.onlyWithData")}
+                  </button>
+                </div>
                 <div className="analytics-table-wrap">
                   <table className="analytics-table">
                     <thead><tr><th>{t("analytics.zones.colZone")}</th><th>{t("analytics.zones.colSessions")}</th><th>{t("analytics.zones.colCriticalIndex")}</th><th>{t("analytics.zones.colScore")}</th><th>{t("analytics.zones.colStatus")}</th><th>{t("analytics.zones.colPriority")}</th></tr></thead>
-                    <tbody>{zones.map((zone) => <tr key={zone.code}><td><strong>{zone.code}</strong><span>{zone.name}</span></td><td>{zone.total}</td><td>{zone.total_sessions ? `${round(zone.critical_literacy_index)}%` : "—"}</td><td>{zone.total_sessions ? zone.score : "—"}</td><td><span className={`analytics-tag is-${STATUS_META[zone.status].tone}`}>{t(STATUS_META[zone.status].tagKey)}</span></td><td>{STATUS_META[zone.status].priorityKey ? t(STATUS_META[zone.status].priorityKey) : "—"}</td></tr>)}</tbody>
+                    <tbody>{visibleZones.map((zone) => <tr key={zone.code}><td><strong>{zone.code}</strong><span>{zone.name}</span></td><td>{zone.total}</td><td>{zone.total_sessions ? `${round(zone.critical_literacy_index)}%` : "—"}</td><td>{zone.total_sessions ? zone.score : "—"}</td><td><span className={`analytics-tag is-${STATUS_META[zone.status].tone}`}>{t(STATUS_META[zone.status].tagKey)}</span></td><td>{STATUS_META[zone.status].priorityKey ? t(STATUS_META[zone.status].priorityKey) : "—"}</td></tr>)}</tbody>
                   </table>
                 </div>
               </article>

@@ -24,6 +24,8 @@ const FALLBACK_MESSAGES = {
     "qr.download": "Descargar credencial PNG",
     "qr.networkHint":
       "Mantenga el teléfono y el servidor en la misma red Wi-Fi cuando opere en entorno local de kiosco.",
+    "qr.devPortNotice":
+      "Esta vista está en el puerto de desarrollo 5173, que no está disponible para teléfonos. Abra /qr desde la dirección del servidor en el puerto 80.",
     "mapa.filter.all": "Todos",
     "mapa.filter.critical": "Crítico",
     "mapa.filter.high": "Alto",
@@ -128,6 +130,29 @@ const FALLBACK_MESSAGES = {
     "analytics.metrics.abandonedCount": "{abandoned} sesiones sin completar",
     "analytics.metrics.globalAverage": "Puntaje global promedio",
     "analytics.metrics.competencyAverage": "Promedio de competencias",
+    "analytics.charts.aria": "Gráficas ejecutivas del resumen",
+    "analytics.charts.competencyEyebrow": "Competencias",
+    "analytics.charts.competencyTitle": "Promedio por competencia",
+    "analytics.charts.competencyAria":
+      "Porcentaje promedio del puntaje máximo por competencia",
+    "analytics.charts.evolutionEyebrow": "Tendencia",
+    "analytics.charts.evolutionTitle": "Evaluaciones y puntaje promedio",
+    "analytics.charts.evolutionAria":
+      "Evolución de evaluaciones completadas y puntaje promedio",
+    "analytics.charts.now": "Ahora",
+    "analytics.charts.average": "Puntaje promedio",
+    "analytics.charts.evaluations": "Evaluaciones completadas",
+    "analytics.charts.liveFewSessions":
+      "LIVE: solo {count} evaluaciones completadas. La API entrega acumulados sin fechas; se muestra un único punto real, no una curva inventada.",
+    "analytics.charts.liveAggregateOnly":
+      "LIVE: la API entrega un promedio acumulado, pero no historial por fecha; se muestra una observación real.",
+    "analytics.charts.liveNoSessions":
+      "LIVE: aún no hay evaluaciones completadas. No se muestra una tendencia; la API no ofrece historial fechado.",
+    "analytics.charts.demoNote":
+      "DEMO: curva ilustrativa de 12 periodos para presentación; no representa una serie histórica real.",
+    "analytics.charts.apiError":
+      "No hay datos verificables para graficar. Revisa la conexión con la API.",
+    "analytics.charts.loading": "Cargando datos de las gráficas…",
     "analytics.traffic.eyebrow": "Distribución de niveles",
     "analytics.traffic.title": "Semáforo de literacidad",
     "analytics.traffic.completed": "{count} completadas",
@@ -189,6 +214,7 @@ const FALLBACK_MESSAGES = {
     "analytics.zones.colScore": "Puntaje",
     "analytics.zones.colStatus": "Estado",
     "analytics.zones.colPriority": "Prioridad",
+    "analytics.zones.onlyWithData": "Solo zonas con datos",
     "analytics.map.eyebrow": "Cobertura territorial",
     "analytics.map.title": "Mapa de cobertura",
     "analytics.map.country": "Panamá",
@@ -398,6 +424,8 @@ const FALLBACK_MESSAGES = {
     "qr.download": "Download PNG credential",
     "qr.networkHint":
       "Keep the phone and server on the same Wi-Fi network when operating in a local kiosk environment.",
+    "qr.devPortNotice":
+      "This page is using development port 5173, which is not available to phones. Open /qr from the server address on port 80.",
     "mapa.filter.all": "All",
     "mapa.filter.critical": "Critical",
     "mapa.filter.high": "High",
@@ -499,6 +527,29 @@ const FALLBACK_MESSAGES = {
     "analytics.metrics.abandonedCount": "{abandoned} incomplete sessions",
     "analytics.metrics.globalAverage": "Average overall score",
     "analytics.metrics.competencyAverage": "Competency average",
+    "analytics.charts.aria": "Executive summary charts",
+    "analytics.charts.competencyEyebrow": "Competencies",
+    "analytics.charts.competencyTitle": "Average by competency",
+    "analytics.charts.competencyAria":
+      "Average percentage of the maximum score by competency",
+    "analytics.charts.evolutionEyebrow": "Trend",
+    "analytics.charts.evolutionTitle": "Evaluations and average score",
+    "analytics.charts.evolutionAria":
+      "Trend of completed evaluations and average score",
+    "analytics.charts.now": "Now",
+    "analytics.charts.average": "Average score",
+    "analytics.charts.evaluations": "Completed evaluations",
+    "analytics.charts.liveFewSessions":
+      "LIVE: only {count} completed evaluations. The API provides aggregate totals without dates, so only one real point is shown instead of an invented curve.",
+    "analytics.charts.liveAggregateOnly":
+      "LIVE: the API provides a cumulative average, but no dated history; one real observation is shown.",
+    "analytics.charts.liveNoSessions":
+      "LIVE: no completed evaluations are available yet. No trend is shown; the API does not provide dated history.",
+    "analytics.charts.demoNote":
+      "DEMO: illustrative 12-period curve for presentation; it is not historical data.",
+    "analytics.charts.apiError":
+      "No verifiable data is available for this chart. Check the API connection.",
+    "analytics.charts.loading": "Loading chart data…",
     "analytics.traffic.eyebrow": "Level distribution",
     "analytics.traffic.title": "Literacy traffic light",
     "analytics.traffic.completed": "{count} completed",
@@ -560,6 +611,7 @@ const FALLBACK_MESSAGES = {
     "analytics.zones.colScore": "Score",
     "analytics.zones.colStatus": "Status",
     "analytics.zones.colPriority": "Priority",
+    "analytics.zones.onlyWithData": "Only zones with data",
     "analytics.map.eyebrow": "Territorial coverage",
     "analytics.map.title": "Coverage map",
     "analytics.map.country": "Panama",

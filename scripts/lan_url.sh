@@ -29,7 +29,11 @@ while [ "$#" -gt 0 ]; do
                             echo "--watch interval must be greater than zero" >&2
                             exit 2
                         }
-                        WATCH_SECONDS=$1
+                        if [ "$1" -gt 5 ]; then
+                            WATCH_SECONDS=5
+                        else
+                            WATCH_SECONDS=$1
+                        fi
                         shift
                         ;;
                 esac
@@ -56,9 +60,26 @@ detect_lan() {
 
     command -v ip >/dev/null 2>&1 || return 0
 
+    routes=$(ip -4 route show default 2>/dev/null || true)
     detected=$(
-        ip -4 -o addr show scope global 2>/dev/null |
-            awk '
+        ip -4 -o addr show up scope global 2>/dev/null |
+            awk -v routes="$routes" '
+                function route_metric(iface, rows, fields, row_count, field_count, i, j, dev, metric, best) {
+                    best = 999999
+                    row_count = split(routes, rows, "\n")
+                    for (i = 1; i <= row_count; i++) {
+                        field_count = split(rows[i], fields, " ")
+                        dev = ""
+                        metric = 0
+                        for (j = 1; j <= field_count; j++) {
+                            if (fields[j] == "dev") dev = fields[j + 1]
+                            if (fields[j] == "metric") metric = fields[j + 1] + 0
+                        }
+                        if (dev == iface && metric < best) best = metric
+                    }
+                    return best
+                }
+
                 $3 == "inet" {
                     iface = $2
                     sub(/@.*/, "", iface)
@@ -66,7 +87,7 @@ detect_lan() {
                     sub(/\/.*/, "", address)
 
                     if (iface == "lo" ||
-                        iface ~ /^(docker|br-|veth|virbr|tun|tap|wg|tailscale|cni|flannel|podman)/ ||
+                        iface ~ /^(docker|br-|veth|virbr|tun|tap|wg|tailscale|cni|flannel|podman|vmnet|vboxnet|zt|ifb)/ ||
                         address ~ /^(127\.|169\.254\.)/) {
                         next
                     }
@@ -74,18 +95,25 @@ detect_lan() {
                     if (address ~ /^10\.42\.0\./) {
                         priority = 1
                         mode = "hotspot"
-                    } else if (iface ~ /^(wl|ap)/) {
+                        metric = route_metric(iface)
+                    } else if ((metric = route_metric(iface)) < 999999) {
                         priority = 2
                         mode = "lan"
-                    } else if (iface ~ /^(en|eth)/) {
+                    } else if (iface ~ /^(wl|ap)/) {
                         priority = 3
+                        mode = "lan"
+                    } else if (iface ~ /^(en|eth|usb)/) {
+                        priority = 4
                         mode = "lan"
                     } else {
                         next
                     }
 
-                    if (best_priority == 0 || priority < best_priority) {
+                    if (best_priority == 0 ||
+                        priority < best_priority ||
+                        (priority == best_priority && metric < best_metric)) {
                         best_priority = priority
+                        best_metric = metric
                         best_mode = mode
                         best_iface = iface
                         best_address = address
@@ -111,7 +139,7 @@ detect_lan() {
 write_status() {
     timestamp=$(date -u '+%Y-%m-%dT%H:%M:%SZ')
     mkdir -p "$(dirname "$OUT")"
-    tmp_file="${OUT}.tmp.357676"
+    tmp_file="${OUT}.tmp.$$"
 
     if [ "$STATUS" = online ]; then
         printf '{\n  "status": "%s",\n  "mode": "%s",\n  "interface": "%s",\n  "ipv4": "%s",\n  "port": 80,\n  "url": "%s",\n  "updated_at": "%s"\n}\n' \

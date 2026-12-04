@@ -9,6 +9,8 @@ const LAN_INFO_POLL_MS = 5000;
 export default function QrEntryPage() {
   const { t } = useI18n();
   const matrixCanvasRef = useRef(null);
+  const openedOnDevPort =
+    typeof window !== "undefined" && window.location.port === "5173";
   const [portalEndpoint, setPortalEndpoint] = useState(() =>
     resolveLanPortalUrl({
       lanInfo: null,
@@ -20,11 +22,20 @@ export default function QrEntryPage() {
   useEffect(() => {
     if (typeof window === "undefined") return undefined;
 
+    let active = true;
+    let requestController = null;
     const refreshLanInfo = async () => {
+      requestController?.abort();
+      const controller = new AbortController();
+      requestController = controller;
       try {
-        const response = await fetch("/lan-info.json", { cache: "no-store" });
+        const response = await fetch("/lan-info.json", {
+          cache: "no-store",
+          signal: controller.signal,
+        });
         if (!response.ok) throw new Error("lan-info unavailable");
         const lanInfo = await response.json();
+        if (!active || controller.signal.aborted) return;
         const resolvedEndpoint = resolveLanPortalUrl({
           lanInfo,
           locationOrigin: window.location.origin,
@@ -39,7 +50,8 @@ export default function QrEntryPage() {
               : `LAN / Wi-Fi (${lanInfo.ipv4})`;
         }
         setActiveNetworkMode(nextMode);
-      } catch {
+      } catch (error) {
+        if (!active || error?.name === "AbortError") return;
         setPortalEndpoint(
           resolveLanPortalUrl({
             lanInfo: null,
@@ -52,7 +64,11 @@ export default function QrEntryPage() {
 
     refreshLanInfo();
     const pollTimer = window.setInterval(refreshLanInfo, LAN_INFO_POLL_MS);
-    return () => window.clearInterval(pollTimer);
+    return () => {
+      active = false;
+      window.clearInterval(pollTimer);
+      requestController?.abort();
+    };
   }, []);
 
   const synthesisState = useMemo(() => {
@@ -250,6 +266,11 @@ export default function QrEntryPage() {
           <p className="gbm-network-hint">
             {t("qr.networkHint")}
           </p>
+          {openedOnDevPort && (
+            <p className="gbm-network-warning" role="alert">
+              {t("qr.devPortNotice")}
+            </p>
+          )}
         </footer>
       </article>
     </div>

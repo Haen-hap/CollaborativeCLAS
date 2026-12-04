@@ -48,7 +48,7 @@ export function resolveLanPortalUrl({ lanInfo, locationOrigin } = {}) {
   if (typeof locationOrigin === "string" && locationOrigin.trim()) {
     try {
       const parsedOrigin = new URL(locationOrigin);
-      if (!isLoopbackHost(parsedOrigin.hostname)) {
+      if (!isLoopbackHost(parsedOrigin.hostname) && parsedOrigin.port !== "5173") {
         return `${parsedOrigin.origin}/`;
       }
     } catch {}

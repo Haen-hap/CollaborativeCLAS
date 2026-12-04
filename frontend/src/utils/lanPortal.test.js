@@ -121,4 +121,18 @@ test("locationOrigin is a fallback only when it is not loopback", () => {
     resolveLanPortalUrl({ lanInfo: null, locationOrigin: "http://127.0.0.1:5173" }),
     null,
   );
+  assert.equal(
+    resolveLanPortalUrl({
+      lanInfo: null,
+      locationOrigin: "http://192.168.50.150:5173/qr",
+    }),
+    null,
+  );
+  assert.equal(
+    resolveLanPortalUrl({
+      lanInfo: { status: "online", url: "http://192.168.50.150/"},
+      locationOrigin: "http://192.168.50.150:5173/qr",
+    }),
+    "http://192.168.50.150/",
+  );
 });

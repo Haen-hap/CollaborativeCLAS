@@ -195,7 +195,7 @@ export default function AdminPanel() {
             <span className="admin-preview-badge">
               {t("admin.panel.badgeWorkspace")}
             </span>
-            <LanguageSelector />
+            <LanguageSelector variant="light" />
           </div>
         </header>
 

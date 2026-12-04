@@ -452,6 +452,19 @@ body {
   text-align: center;
 }
 
+.gbm-network-warning {
+  margin: 0;
+  padding: 10px 12px;
+  border: 1px solid #F59E0B;
+  border-radius: 8px;
+  background: #FFFFFF;
+  color: #1C2530;
+  font-size: 12px;
+  font-weight: 700;
+  line-height: 1.45;
+  text-align: center;
+}
+
 /* Modal */
 .modal-overlay {
   position: fixed;
@@ -2094,14 +2107,14 @@ body {
 }
 
 .admin-ops-definition-list dt {
-  color: var(--text-dim);
+  color: #2D3748;
   font-size: 12px;
   font-weight: 600;
 }
 
 .admin-ops-definition-list dd {
   margin: 0;
-  color: #e5e7eb;
+  color: #1C2530;
   font-size: 13px;
   overflow-wrap: anywhere;
 }
