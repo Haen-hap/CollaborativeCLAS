@@ -2009,7 +2009,7 @@ body {
 }
 
 .admin-ops-button:focus-visible,
-.admin-ops-field textarea:focus-visible,
+.admin-ops-field input:focus-visible,
 .admin-ops-field select:focus-visible {
   outline: 2px solid #0072CE;
   outline-offset: 2px;
@@ -2152,9 +2152,10 @@ body {
   font-weight: 400;
 }
 
-.admin-ops-field textarea,
+.admin-ops-field input,
 .admin-ops-field select {
   width: 100%;
+  min-width: 0;
   padding: 10px 12px;
   border: 1px solid #D8DEE8;
   border-radius: 8px;
@@ -2164,16 +2165,208 @@ body {
   font-weight: 400;
 }
 
-.admin-ops-field textarea {
-  resize: vertical;
-  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
-  font-size: 13px;
-}
-
-.admin-ops-field textarea:disabled,
+.admin-ops-field input:disabled,
 .admin-ops-field select:disabled {
   cursor: not-allowed;
   opacity: 0.65;
+}
+
+.admin-ops-network-detection {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 18px;
+  padding: 16px;
+  border: 1px solid #D8DEE8;
+  border-radius: 12px;
+  background: #F4F6F9;
+}
+
+.admin-ops-network-detection h4,
+.admin-ops-network-manual h4,
+.admin-ops-network-section-heading h4 {
+  margin: 0;
+  color: #0A192F;
+  font-size: 15px;
+}
+
+.admin-ops-network-eyebrow {
+  margin: 0 0 4px;
+  color: #0072CE;
+  font-size: 10px;
+  font-weight: 800;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
+.admin-ops-network-detail {
+  margin: 7px 0 0;
+  color: #2D3748;
+  font-size: 12px;
+  overflow-wrap: anywhere;
+}
+
+.admin-ops-network-quick-action {
+  display: flex;
+  flex: 1 1 360px;
+  align-items: flex-end;
+  gap: 10px;
+  max-width: 560px;
+}
+
+.admin-ops-network-quick-action .admin-ops-field {
+  flex: 1;
+  min-width: 0;
+}
+
+.admin-ops-network-quick-action .admin-ops-button {
+  min-height: 39px;
+  white-space: nowrap;
+}
+
+.admin-ops-network-status {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 7px 10px;
+  border: 1px solid #A6F4C5;
+  border-radius: 999px;
+  background: #ECFDF3;
+  color: #067647;
+  font-size: 12px;
+  font-weight: 700;
+}
+
+.admin-ops-network-list {
+  display: grid;
+  gap: 10px;
+}
+
+.admin-ops-network-section-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.admin-ops-network-cards {
+  display: grid;
+  gap: 8px;
+}
+
+.admin-ops-network-card {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  min-width: 0;
+  padding: 12px;
+  border: 1px solid #D8DEE8;
+  border-radius: 10px;
+  background: #FFFFFF;
+}
+
+.admin-ops-network-card-main {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 10px;
+  min-width: 0;
+}
+
+.admin-ops-network-card-main strong {
+  color: #1C2530;
+  font-size: 13px;
+  overflow-wrap: anywhere;
+}
+
+.admin-ops-network-card-main code {
+  padding: 4px 7px;
+  border: 1px solid #D8DEE8;
+  border-radius: 6px;
+  background: #F4F6F9;
+  color: #0A192F;
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 12px;
+  overflow-wrap: anywhere;
+}
+
+.admin-ops-network-tag {
+  padding: 3px 7px;
+  border-radius: 999px;
+  background: #EAF4FF;
+  color: #005AA3;
+  font-size: 10px;
+  font-weight: 700;
+}
+
+.admin-ops-network-tag.is-system {
+  background: #F4F6F9;
+  color: #2D3748;
+}
+
+.admin-ops-network-remove-wrap {
+  display: inline-flex;
+  flex: none;
+}
+
+.admin-ops-network-remove {
+  flex: none;
+  padding: 6px 9px;
+  border: 1px solid #D8DEE8;
+  border-radius: 7px;
+  background: #FFFFFF;
+  color: #2D3748;
+  font: inherit;
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.admin-ops-network-remove:hover:not(:disabled) {
+  border-color: #EF4444;
+  color: #B42318;
+}
+
+.admin-ops-network-remove:disabled {
+  cursor: not-allowed;
+  opacity: 0.5;
+}
+
+.admin-ops-network-remove:focus-visible {
+  outline: 2px solid #0072CE;
+  outline-offset: 2px;
+}
+
+.admin-ops-network-empty {
+  margin: 0;
+  padding: 14px;
+  border: 1px dashed #D8DEE8;
+  border-radius: 10px;
+  background: #FFFFFF;
+  color: #2D3748;
+  font-size: 13px;
+}
+
+.admin-ops-network-manual {
+  display: grid;
+  gap: 10px;
+  padding: 16px;
+  border: 1px solid #D8DEE8;
+  border-radius: 12px;
+  background: #FFFFFF;
+}
+
+.admin-ops-network-manual-fields {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) auto;
+  align-items: end;
+  gap: 10px;
+}
+
+.admin-ops-network-manual > small {
+  color: #2D3748;
+  font-size: 12px;
 }
 
 .admin-ops-network-actions {
@@ -2302,6 +2495,30 @@ body {
   .admin-ops-definition-list > div {
     grid-template-columns: 1fr;
     gap: 4px;
+  }
+
+  .admin-ops-network-detection {
+    display: grid;
+  }
+
+  .admin-ops-network-quick-action,
+  .admin-ops-network-manual-fields {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    max-width: none;
+  }
+
+  .admin-ops-network-quick-action .admin-ops-button {
+    white-space: normal;
+  }
+
+  .admin-ops-network-section-heading {
+    align-items: flex-start;
+    flex-direction: column;
+  }
+
+  .admin-ops-network-card {
+    align-items: flex-start;
   }
 }
 

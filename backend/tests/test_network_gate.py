@@ -63,3 +63,14 @@ def test_resolve_effective_ip_preserves_loopback_and_testclient_behavior(monkeyp
     assert network_gate.resolve_effective_ip(
         make_request("testclient", "10.42.0.24")
     ) == "10.42.0.24"
+
+
+def test_extract_admin_cidrs_supports_legacy_and_named_network_entries():
+    assert network_gate.extract_admin_cidrs(
+        [
+            "192.168.50.0/24",
+            {"name": "Wi-Fi GBM", "cidr": "10.42.0.0/24"},
+            {"name": "invalid"},
+            42,
+        ]
+    ) == ["192.168.50.0/24", "10.42.0.0/24"]

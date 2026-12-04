@@ -97,11 +97,30 @@ def get_effective_admin_cidrs(
             .first()
         )
     if config is not None and config.allowed_admin_cidrs is not None:
-        return list(config.allowed_admin_cidrs), "database"
+        return extract_admin_cidrs(config.allowed_admin_cidrs), "database"
     return (
         [cidr.strip() for cidr in settings.admin_allowed_cidrs.split(",") if cidr.strip()],
         "env_default",
     )
+
+
+def extract_admin_cidrs(value: object) -> list[str]:
+    """Reads CIDRs from both legacy string entries and named-network objects."""
+    if not isinstance(value, list):
+        return []
+
+    cidrs = []
+    for entry in value:
+        raw_cidr = (
+            entry
+            if isinstance(entry, str)
+            else entry.get("cidr")
+            if isinstance(entry, dict)
+            else None
+        )
+        if isinstance(raw_cidr, str) and raw_cidr.strip():
+            cidrs.append(raw_cidr.strip())
+    return cidrs
 
 
 def require_admin_network(

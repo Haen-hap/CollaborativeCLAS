@@ -13,7 +13,9 @@ class RuntimeConfig(Base):
     __table_args__ = (CheckConstraint("id = 1", name="ck_runtime_config_singleton"),)
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True, default=1)
-    allowed_admin_cidrs: Mapped[Optional[list[str]]] = mapped_column(
+    allowed_admin_cidrs: Mapped[
+        Optional[list[str | dict[str, str]]]
+    ] = mapped_column(
         JSONB().with_variant(JSON(), "sqlite"), nullable=True
     )
     event_mode: Mapped[str] = mapped_column(String(32), nullable=False, default="lan_offline")

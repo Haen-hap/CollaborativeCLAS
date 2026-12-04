@@ -1,6 +1,7 @@
 import ipaddress
 import json
 import os
+import re
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Literal, Optional
@@ -10,7 +11,10 @@ from pydantic import BaseModel
 from sqlalchemy.orm import Session
 
 from app.core.database import get_db
-from app.core.network_gate import get_effective_admin_cidrs, resolve_effective_ip
+from app.core.network_gate import (
+    get_effective_admin_cidrs,
+    resolve_effective_ip,
+)
 from app.models.admin_user import AdminUser
 from app.models.audit_log import AuditLog
 from app.models.runtime_config import RuntimeConfig
@@ -23,11 +27,110 @@ BACKUP_INTERVAL_SECONDS = int(os.getenv("BACKUP_INTERVAL_SECONDS", "21600"))
 if BACKUP_INTERVAL_SECONDS <= 0:
     raise ValueError("BACKUP_INTERVAL_SECONDS must be a positive integer")
 DEFAULT_EVENT_MODE = "lan_offline"
+SYSTEM_NETWORK_NAMES = {
+    "127.0.0.1/32": "Servidor local",
+    "::1/128": "Localhost IPv6",
+    "172.16.0.0/12": "Red interna Docker",
+    "10.42.0.0/24": "Hotspot de campo",
+    "10.42.0.1/32": "Hotspot de campo",
+}
+
+
+class NetworkConfigNetwork(BaseModel):
+    name: str = ""
+    cidr: str
 
 
 class NetworkConfigUpdate(BaseModel):
-    allowed_admin_cidrs: list[str]
+    allowed_admin_cidrs: Optional[list[str]] = None
+    networks: Optional[list[NetworkConfigNetwork]] = None
     event_mode: Literal["lan_offline", "corporate_lan", "public_domain"]
+
+
+def _clean_network_name(name: str) -> str:
+    without_controls = re.sub(r"[\x00-\x1f\x7f]+", " ", name)
+    return re.sub(r"\s+", " ", without_controls).strip()
+
+
+def _network_details(raw_networks: object, fallback_cidrs: list[str]) -> list[dict]:
+    entries = raw_networks if isinstance(raw_networks, list) else fallback_cidrs
+    normalized = []
+    seen: dict[str, int] = {}
+    for entry in entries:
+        if isinstance(entry, str):
+            name, raw_cidr = "", entry
+        elif isinstance(entry, dict):
+            name = entry.get("name", "")
+            raw_cidr = entry.get("cidr")
+        else:
+            continue
+        if not isinstance(name, str) or not isinstance(raw_cidr, str):
+            continue
+        try:
+            cidr = str(ipaddress.ip_network(raw_cidr.strip(), strict=False))
+        except ValueError:
+            continue
+
+        cleaned_name = _clean_network_name(name)
+        if cidr in seen:
+            current = normalized[seen[cidr]]
+            if cleaned_name and current["name"] == cidr:
+                current["name"] = cleaned_name
+            continue
+
+        normalized.append(
+            {
+                "name": cleaned_name or SYSTEM_NETWORK_NAMES.get(cidr, cidr),
+                "cidr": cidr,
+                "is_system": cidr in SYSTEM_NETWORK_NAMES,
+            }
+        )
+        seen[cidr] = len(normalized) - 1
+    return normalized
+
+
+def _validated_networks(
+    payload: NetworkConfigUpdate,
+) -> tuple[list[dict], bool]:
+    uses_named_networks = payload.networks is not None
+    if uses_named_networks:
+        if not payload.networks:
+            raise HTTPException(
+                status_code=422, detail="La lista de CIDR no puede estar vacía"
+            )
+        raw_networks = [
+            {"name": network.name, "cidr": network.cidr}
+            for network in payload.networks
+        ]
+    else:
+        if not payload.allowed_admin_cidrs:
+            raise HTTPException(
+                status_code=422, detail="La lista de CIDR no puede estar vacía"
+            )
+        raw_networks = [
+            {"name": "", "cidr": cidr}
+            for cidr in payload.allowed_admin_cidrs
+        ]
+
+    normalized = []
+    seen = set()
+    for entry in raw_networks:
+        try:
+            cidr = str(ipaddress.ip_network(entry["cidr"].strip(), strict=False))
+        except ValueError as exc:
+            raise HTTPException(status_code=422, detail="CIDR no válido") from exc
+        if cidr in seen:
+            continue
+        seen.add(cidr)
+        name = _clean_network_name(entry["name"])
+        normalized.append(
+            {
+                "name": name or SYSTEM_NETWORK_NAMES.get(cidr, cidr),
+                "cidr": cidr,
+                "is_system": cidr in SYSTEM_NETWORK_NAMES,
+            }
+        )
+    return normalized, uses_named_networks
 
 
 def _suggested_cidr(client_ip: str) -> Optional[str]:
@@ -111,8 +214,14 @@ def read_network_config(
         .first()
     )
     allowed_cidrs, source = get_effective_admin_cidrs(db, config)
+    raw_networks = (
+        config.allowed_admin_cidrs
+        if config is not None and config.allowed_admin_cidrs is not None
+        else allowed_cidrs
+    )
     return {
         "allowed_admin_cidrs": allowed_cidrs,
+        "networks": _network_details(raw_networks, allowed_cidrs),
         "event_mode": config.event_mode if config is not None else DEFAULT_EVENT_MODE,
         "source": source,
         "client_ip": client_ip,
@@ -132,23 +241,15 @@ def update_network_config(
             status_code=status.HTTP_403_FORBIDDEN,
             detail="Se requiere rol superadmin",
         )
-    if not payload.allowed_admin_cidrs:
-        raise HTTPException(status_code=422, detail="La lista de CIDR no puede estar vacía")
-
-    try:
-        networks = [
-            ipaddress.ip_network(raw.strip(), strict=False)
-            for raw in payload.allowed_admin_cidrs
-        ]
-    except ValueError as exc:
-        raise HTTPException(status_code=422, detail="CIDR no válido") from exc
+    networks, uses_named_networks = _validated_networks(payload)
+    network_cidrs = [entry["cidr"] for entry in networks]
 
     client_ip = resolve_effective_ip(request)
     try:
         parsed_client_ip = ipaddress.ip_address(client_ip)
     except ValueError as exc:
         raise HTTPException(status_code=400, detail="No se pudo validar la IP efectiva") from exc
-    if not any(parsed_client_ip in network for network in networks):
+    if not any(parsed_client_ip in ipaddress.ip_network(cidr) for cidr in network_cidrs):
         raise HTTPException(
             status_code=400,
             detail="La configuración bloquearía la IP efectiva de este cliente",
@@ -163,7 +264,11 @@ def update_network_config(
     if config is None:
         config = RuntimeConfig(id=1)
         db.add(config)
-    config.allowed_admin_cidrs = [str(network) for network in networks]
+    config.allowed_admin_cidrs = (
+        [{"name": entry["name"], "cidr": entry["cidr"]} for entry in networks]
+        if uses_named_networks
+        else network_cidrs
+    )
     config.event_mode = payload.event_mode
     config.updated_by_id = current_admin.id
     db.commit()
@@ -178,13 +283,15 @@ def update_network_config(
         actor_id=current_admin.id,
         actor_email=current_admin.email,
         details={
-            "allowed_admin_cidrs": config.allowed_admin_cidrs,
+            "allowed_admin_cidrs": network_cidrs,
+            "networks": networks,
             "event_mode": config.event_mode,
         },
     )
 
     return {
-        "allowed_admin_cidrs": config.allowed_admin_cidrs,
+        "allowed_admin_cidrs": network_cidrs,
+        "networks": networks,
         "event_mode": config.event_mode,
         "source": "database",
         "client_ip": client_ip,
