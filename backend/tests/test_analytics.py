@@ -301,12 +301,13 @@ def test_zone_vulnerability_ranking_orders_by_red_percentage_with_window_rank(
 ):
     z1 = Zone(code="Z001", name="Curundú")
     z2 = Zone(code="Z002", name="Bethania")
+    z3 = Zone(code="Z003", name="San Francisco")
     ap = AccessPoint(
         code="PTYK001",
         name="Smart Kiosk Curundú",
         type=AccessPointType.KIOSK,
     )
-    db_session.add_all([z1, z2, ap])
+    db_session.add_all([z1, z2, z3, ap])
     db_session.flush()
 
     db_session.add_all(
@@ -315,6 +316,8 @@ def test_zone_vulnerability_ranking_orders_by_red_percentage_with_window_rank(
             create_session(302, "PTYK001", "Z001", CompletionStatus.COMPLETED, 70),
             create_session(303, "PTYK001", "Z002", CompletionStatus.COMPLETED, 65),
             create_session(304, "PTYK001", "Z002", CompletionStatus.COMPLETED, 80),
+            create_session(305, "PTYK001", "Z003", CompletionStatus.COMPLETED, 65),
+            create_session(306, "PTYK001", "Z003", CompletionStatus.COMPLETED, 80),
         ]
     )
     db_session.flush()
@@ -326,6 +329,10 @@ def test_zone_vulnerability_ranking_orders_by_red_percentage_with_window_rank(
             # Z002: 1 RED y 1 GREEN (50% crítico -> rank 2)
             create_result(303, (1, 0, 0, 1), LiteracyClassification.RED),
             create_result(304, (2, 2, 2, 2), LiteracyClassification.GREEN),
+            # Z003: C4 tiene el promedio bruto más alto, pero el menor ratio
+            # al normalizar con su máximo real de 3.
+            create_result(305, (1, 1, 1, 3), LiteracyClassification.YELLOW),
+            create_result(306, (2, 2, 2, 1), LiteracyClassification.GREEN),
         ]
     )
     db_session.commit()
@@ -333,14 +340,30 @@ def test_zone_vulnerability_ranking_orders_by_red_percentage_with_window_rank(
     response = test_client.get("/analytics/vulnerability-ranking")
     assert response.status_code == 200
     data = response.json()
-    assert data["global_avg_critical_index"] == 75.0
-    assert len(data["zones"]) == 2
+    assert data["global_avg_critical_index"] == 50.0
+    assert len(data["zones"]) == 3
     assert data["zones"][0]["zone_code"] == "Z001"
     assert data["zones"][0]["critical_literacy_index"] == 100.0
     assert data["zones"][0]["vulnerability_rank"] == 1
+    assert data["zones"][0]["avg_c1_visual_signs"] == 1.0
+    assert data["zones"][0]["avg_c2_sentence_comprehension"] == 0.5
+    assert data["zones"][0]["avg_c3_mobile_icons"] == 1.0
+    assert data["zones"][0]["avg_c4_cybersecurity"] == 0.0
+    assert data["zones"][0]["weakest_category"] == "c4"
     assert data["zones"][1]["zone_code"] == "Z002"
     assert data["zones"][1]["critical_literacy_index"] == 50.0
     assert data["zones"][1]["vulnerability_rank"] == 2
+    assert data["zones"][1]["avg_c1_visual_signs"] == 1.5
+    assert data["zones"][1]["avg_c2_sentence_comprehension"] == 1.0
+    assert data["zones"][1]["avg_c3_mobile_icons"] == 1.0
+    assert data["zones"][1]["avg_c4_cybersecurity"] == 1.5
+    assert data["zones"][1]["weakest_category"] == "c2"
+    assert data["zones"][2]["zone_code"] == "Z003"
+    assert data["zones"][2]["avg_c1_visual_signs"] == 1.5
+    assert data["zones"][2]["avg_c2_sentence_comprehension"] == 1.5
+    assert data["zones"][2]["avg_c3_mobile_icons"] == 1.5
+    assert data["zones"][2]["avg_c4_cybersecurity"] == 2.0
+    assert data["zones"][2]["weakest_category"] == "c4"
 
 
 def test_kiosk_c4_dispersal_identifies_high_variance_outliers(

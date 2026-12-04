@@ -1,4 +1,4 @@
-from typing import Optional
+from typing import Literal, Optional
 
 from pydantic import BaseModel, ConfigDict, Field
 
@@ -78,6 +78,11 @@ class ZoneVulnerabilityItem(BaseModel):
     yellow_sessions: int = Field(ge=0)
     green_sessions: int = Field(ge=0)
     avg_total_score: float = Field(ge=0, le=9)
+    avg_c1_visual_signs: float = Field(ge=0, le=2)
+    avg_c2_sentence_comprehension: float = Field(ge=0, le=2)
+    avg_c3_mobile_icons: float = Field(ge=0, le=2)
+    avg_c4_cybersecurity: float = Field(ge=0, le=3)
+    weakest_category: Optional[Literal["c1", "c2", "c3", "c4"]] = None
     critical_literacy_index: float = Field(ge=0, le=100)
     vulnerability_rank: int = Field(ge=1)
     dense_vulnerability_rank: int = Field(ge=1)

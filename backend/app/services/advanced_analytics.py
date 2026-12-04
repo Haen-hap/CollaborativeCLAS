@@ -79,6 +79,18 @@ def get_zone_vulnerability_ranking(db: Session) -> ZoneVulnerabilityRankingRespo
             func.round(
                 cast(func.avg(AssessmentResult.total_literacy_score), Numeric), 2
             ).label("avg_total_score"),
+            func.avg(AssessmentResult.c1_visual_signs_score).label(
+                "avg_c1_visual_signs"
+            ),
+            func.avg(AssessmentResult.c2_sentence_comprehension_score).label(
+                "avg_c2_sentence_comprehension"
+            ),
+            func.avg(AssessmentResult.c3_mobile_icons_score).label(
+                "avg_c3_mobile_icons"
+            ),
+            func.avg(AssessmentResult.c4_cybersecurity_score).label(
+                "avg_c4_cybersecurity"
+            ),
             critical_index_expr.label("critical_literacy_index"),
         )
         .join(
@@ -102,6 +114,10 @@ def get_zone_vulnerability_ranking(db: Session) -> ZoneVulnerabilityRankingRespo
         zone_stats.c.yellow_sessions,
         zone_stats.c.green_sessions,
         zone_stats.c.avg_total_score,
+        zone_stats.c.avg_c1_visual_signs,
+        zone_stats.c.avg_c2_sentence_comprehension,
+        zone_stats.c.avg_c3_mobile_icons,
+        zone_stats.c.avg_c4_cybersecurity,
         zone_stats.c.critical_literacy_index,
         func.rank()
         .over(order_by=zone_stats.c.critical_literacy_index.desc())
@@ -126,21 +142,59 @@ def get_zone_vulnerability_ranking(db: Session) -> ZoneVulnerabilityRankingRespo
         else 0.0
     )
 
-    items = [
-        ZoneVulnerabilityItem(
-            zone_code=row.zone_code,
-            zone_name=row.zone_name,
-            total_sessions=row.total_sessions,
-            red_sessions=row.red_sessions,
-            yellow_sessions=row.yellow_sessions,
-            green_sessions=row.green_sessions,
-            avg_total_score=float(row.avg_total_score or 0.0),
-            critical_literacy_index=float(row.critical_literacy_index or 0.0),
-            vulnerability_rank=int(row.vulnerability_rank),
-            dense_vulnerability_rank=int(row.dense_vulnerability_rank),
+    items = []
+    for row in rows:
+        avg_c1 = (
+            round(float(row.avg_c1_visual_signs), 2)
+            if row.avg_c1_visual_signs is not None
+            else 0.0
         )
-        for row in rows
-    ]
+        avg_c2 = (
+            round(float(row.avg_c2_sentence_comprehension), 2)
+            if row.avg_c2_sentence_comprehension is not None
+            else 0.0
+        )
+        avg_c3 = (
+            round(float(row.avg_c3_mobile_icons), 2)
+            if row.avg_c3_mobile_icons is not None
+            else 0.0
+        )
+        avg_c4 = (
+            round(float(row.avg_c4_cybersecurity), 2)
+            if row.avg_c4_cybersecurity is not None
+            else 0.0
+        )
+        weakest_category = None
+        if row.total_sessions > 0:
+            weakest_category = min(
+                (
+                    (avg_c1 / 2, "c1"),
+                    (avg_c2 / 2, "c2"),
+                    (avg_c3 / 2, "c3"),
+                    (avg_c4 / 3, "c4"),
+                ),
+                key=lambda category: category[0],
+            )[1]
+
+        items.append(
+            ZoneVulnerabilityItem(
+                zone_code=row.zone_code,
+                zone_name=row.zone_name,
+                total_sessions=row.total_sessions,
+                red_sessions=row.red_sessions,
+                yellow_sessions=row.yellow_sessions,
+                green_sessions=row.green_sessions,
+                avg_total_score=float(row.avg_total_score or 0.0),
+                avg_c1_visual_signs=avg_c1,
+                avg_c2_sentence_comprehension=avg_c2,
+                avg_c3_mobile_icons=avg_c3,
+                avg_c4_cybersecurity=avg_c4,
+                weakest_category=weakest_category,
+                critical_literacy_index=float(row.critical_literacy_index or 0.0),
+                vulnerability_rank=int(row.vulnerability_rank),
+                dense_vulnerability_rank=int(row.dense_vulnerability_rank),
+            )
+        )
 
     return ZoneVulnerabilityRankingResponse(
         global_avg_critical_index=global_avg,
