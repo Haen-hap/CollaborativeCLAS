@@ -30,3 +30,7 @@ build/
 
 # Dynamic runtime state & generated LAN info
 runtime/
+
+# Database backups (CCLASP-82)
+backups/
+*.dump

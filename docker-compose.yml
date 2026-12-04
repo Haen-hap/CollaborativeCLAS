@@ -16,6 +16,25 @@ services:
       timeout: 5s
       retries: 5
 
+  db-backup:
+    image: postgres:15-alpine
+    restart: unless-stopped
+    depends_on:
+      db:
+        condition: service_healthy
+    environment:
+      PGHOST: db
+      POSTGRES_USER: ${POSTGRES_USER:-postgres}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in root .env}
+      POSTGRES_DB: ${POSTGRES_DB:-cclas}
+      BACKUP_INTERVAL_SECONDS: ${BACKUP_INTERVAL_SECONDS:-21600}
+      BACKUP_KEEP_COUNT: ${BACKUP_KEEP_COUNT:-14}
+    volumes:
+      - ./backups/postgres:/backups
+      - ./scripts/backup_db.sh:/usr/local/bin/backup_db.sh:ro
+    entrypoint: ["/bin/sh"]
+    command: ["/usr/local/bin/backup_db.sh", "--watch"]
+
   backend:
     build: ./backend
     restart: unless-stopped
@@ -27,6 +46,8 @@ services:
       ADMIN_INVITE_CODE: ${ADMIN_INVITE_CODE:?Set ADMIN_INVITE_CODE in root .env}
       CORS_ORIGINS: ${CORS_ORIGINS:-http://localhost:5173,http://127.0.0.1:5173,http://localhost:8000,http://127.0.0.1:8000,http://10.42.0.1}
       ADMIN_ALLOWED_CIDRS: ${ADMIN_ALLOWED_CIDRS:-127.0.0.1/32,::1/128,172.16.0.0/12,10.42.0.1/32}
+    volumes:
+      - ./backups/postgres:/run/cclas-backups:ro
     depends_on:
       db:
         condition: service_healthy
