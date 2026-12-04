@@ -17,6 +17,7 @@ import {
   mergeZonesWithRanking,
   PANAMA_ZONES_CATALOG,
 } from "../utils/colorCodeMapModel.js";
+import { createExcelWorkbook } from "../utils/excelExport.js";
 import { LanguageSelector, useI18n } from "../utils/i18n";
 import IntelligenceDashboard from "./admin/IntelligenceDashboard";
 import PanamaVectorMapBase from "./map/PanamaVectorMapBase";
@@ -515,23 +516,61 @@ export default function AnalyticsDashboard() {
     }
   };
 
-  const handleExportJson = () => {
+  const handleExportExcel = () => {
+    const summaryRows = [
+      [t("analytics.header.title"), ""],
+      ["data_source", source],
+      [t("analytics.metrics.totalSessions"), summary.funnel.total_sessions],
+      [t("analytics.funnel.completed"), summary.funnel.completed_sessions],
+      [t("analytics.metrics.abandonedCount", {
+        abandoned: summary.funnel.abandoned_sessions,
+      }), summary.funnel.abandoned_sessions],
+      [t("analytics.metrics.globalAverage"), metrics.globalAverage],
+      [t("analytics.metrics.averageScorePercentage"), metrics.averageScorePercentage],
+      [t("analytics.metrics.completionRate"), metrics.completionRate],
+      [t("analytics.metrics.abandonmentRate"), metrics.abandonmentRate],
+      ["RED", summary.classifications.red],
+      ["YELLOW", summary.classifications.yellow],
+      ["GREEN", summary.classifications.green],
+    ];
+    const competencyRows = [
+      [
+        t("analytics.competencies.colArea"),
+        t("analytics.competencies.colCompetency"),
+        t("analytics.competencies.colScore"),
+        t("analytics.competencies.colProgress"),
+      ],
+      ...competencyBars.map((category) => [
+        category.label,
+        t(category.nameKey),
+        summary.category_averages[category.key],
+        category.percent,
+      ]),
+    ];
+    const zoneRows = [
+      [
+        t("analytics.zones.colZone"),
+        t("analytics.zones.colSessions"),
+        t("analytics.zones.colCriticalIndex"),
+        t("analytics.zones.colScore"),
+        t("analytics.zones.colStatus"),
+        t("analytics.zones.colPriority"),
+      ],
+      ...zones.map((zone) => [
+        `${zone.code} · ${zone.name}`,
+        zone.total,
+        zone.total_sessions ? round(zone.critical_literacy_index) : "",
+        zone.total_sessions ? zone.score : "",
+        t(STATUS_META[zone.status].tagKey),
+        STATUS_META[zone.status].priorityKey
+          ? t(STATUS_META[zone.status].priorityKey)
+          : "",
+      ]),
+    ];
     downloadFile(
-      "clas-analytics.json",
-      JSON.stringify(
-        {
-          metadata: {
-            exported_at: new Date().toISOString(),
-            data_source: source,
-            total_records: summary.funnel.total_sessions,
-          },
-          summary,
-          zones,
-        },
-        null,
-        2,
-      ),
-      "application/json",
+      "clas-analytics.xlsx",
+      createExcelWorkbook({ summaryRows, competencyRows, zoneRows }),
+      "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
     );
   };
 
@@ -745,7 +784,7 @@ export default function AnalyticsDashboard() {
               <button type="button" onClick={handleSimulation} title={t("analytics.actions.simulateTitle")} aria-label={t("analytics.actions.simulateAria")}>{t("analytics.actions.simulate")}</button>
               <button type="button" onClick={handleRestore} title={t("analytics.actions.restoreTitle")} aria-label={t("analytics.actions.restoreAria")}>{t("analytics.actions.restore")}</button>
               <button type="button" className="is-export" onClick={handleExportCsv} title={t("analytics.actions.csvTitle")} aria-label={t("analytics.actions.csvAria")}>CSV</button>
-              <button type="button" className="is-export" onClick={handleExportJson} title={t("analytics.actions.jsonTitle")} aria-label={t("analytics.actions.jsonAria")}>JSON</button>
+              <button type="button" className="is-export" onClick={handleExportExcel} title={t("analytics.actions.excelTitle")} aria-label={t("analytics.actions.excelAria")}>{t("analytics.actions.excel")}</button>
               <button
                 type="button"
                 className="is-lock"

@@ -6,6 +6,8 @@ const MESSAGES = {
     "language.group": "Idioma",
     "language.spanish": "Cambiar idioma a Español",
     "language.english": "Cambiar idioma a Inglés",
+    "nav.dashboard": "Panel",
+    "nav.dashboard.aria": "Abrir panel de analítica",
     "mode.assisted": "Modo asistido",
     "welcome.kiosk": "Juega 2 minutos y gana un premio",
     "welcome.web": "Juega 2 minutos y ayuda a tu comunidad",
@@ -293,6 +295,8 @@ const MESSAGES = {
     "language.group": "Language",
     "language.spanish": "Switch language to Spanish",
     "language.english": "Switch language to English",
+    "nav.dashboard": "Dashboard",
+    "nav.dashboard.aria": "Open analytics dashboard",
     "mode.assisted": "Assisted mode",
     "welcome.kiosk": "Play for 2 minutes and win a prize",
     "welcome.web": "Play for 2 minutes and help your community",
@@ -705,16 +709,25 @@ function tContent(spanishValue) {
   const key = ASSESSMENT_COPY_KEYS[spanishValue];
   return key ? (CONTENT_MESSAGES[currentLanguage][key] ?? CONTENT_MESSAGES.es[key] ?? spanishValue) : spanishValue;
 }
+function updateDashboardLink() {
+  const link = document.querySelector(".dashboard-nav-link");
+  if (!link) return;
+  link.querySelector("span").textContent = t("nav.dashboard");
+  link.setAttribute("aria-label", t("nav.dashboard.aria"));
+  link.title = t("nav.dashboard.aria");
+}
 function setLanguage(language) {
   currentLanguage = language === "en" ? "en" : "es";
   try { localStorage.setItem(LANGUAGE_KEY, currentLanguage); } catch (error) {}
   document.documentElement.lang = currentLanguage;
   document.title = t("app.title");
+  updateDashboardLink();
   if (typeof window !== "undefined" && typeof window.dispatchEvent === "function") {
     window.dispatchEvent(new CustomEvent("cclas-language-change", { detail: { language: currentLanguage } }));
   }
   return currentLanguage;
 }
+if (typeof document !== "undefined") updateDashboardLink();
 if (typeof window !== "undefined") {
   window.LANGUAGE_KEY = LANGUAGE_KEY;
   window.MESSAGES = MESSAGES;
