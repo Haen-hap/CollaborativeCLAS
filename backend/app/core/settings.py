@@ -13,6 +13,7 @@ class Settings(BaseSettings):
 
     # Red y autenticación administrativa (Factor 1 + Factor 2)
     admin_allowed_cidrs: str = "127.0.0.1/32,::1/128,172.16.0.0/12,10.42.0.0/24"
+    trusted_proxy_hosts: str = "nginx"
     admin_secret_key: str
     admin_invite_code: str
     admin_token_expire_seconds: int = 28800

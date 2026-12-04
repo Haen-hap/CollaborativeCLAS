@@ -1,4 +1,5 @@
 import ipaddress
+import socket
 from typing import Optional
 
 from fastapi import Depends, HTTPException, Request, status
@@ -12,8 +13,35 @@ from app.services.audit import record_audit_event
 TRUSTED_PROXY_NETWORKS = [
     ipaddress.ip_network("127.0.0.1/32"),
     ipaddress.ip_network("::1/128"),
-    ipaddress.ip_network("172.16.0.0/12"),
 ]
+
+
+def _is_trusted_proxy(client_host: str) -> bool:
+    try:
+        parsed_host = ipaddress.ip_address(client_host)
+    except ValueError:
+        return False
+
+    if any(parsed_host in network for network in TRUSTED_PROXY_NETWORKS):
+        return True
+
+    for proxy_host in settings.trusted_proxy_hosts.split(","):
+        proxy_host = proxy_host.strip()
+        if not proxy_host:
+            continue
+        try:
+            addresses = socket.getaddrinfo(
+                proxy_host, None, type=socket.SOCK_STREAM
+            )
+        except OSError:
+            continue
+        for address in addresses:
+            try:
+                if parsed_host == ipaddress.ip_address(address[4][0]):
+                    return True
+            except ValueError:
+                continue
+    return False
 
 
 def resolve_effective_ip(request: Request) -> str:
@@ -28,14 +56,7 @@ def resolve_effective_ip(request: Request) -> str:
                 return real_ip
         return "127.0.0.1"
 
-    # Check if client_host is in trusted proxy ranges
-    try:
-        parsed_host = ipaddress.ip_address(client_host)
-        is_trusted_proxy = any(parsed_host in net for net in TRUSTED_PROXY_NETWORKS)
-    except ValueError:
-        is_trusted_proxy = False
-
-    if is_trusted_proxy and "x-real-ip" in request.headers:
+    if _is_trusted_proxy(client_host) and "x-real-ip" in request.headers:
         real_ip = request.headers["x-real-ip"].strip()
         if real_ip:
             return real_ip
