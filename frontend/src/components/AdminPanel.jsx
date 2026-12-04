@@ -166,7 +166,7 @@ export default function AdminPanel() {
                 style={{
                   fontSize: "13px",
                   fontWeight: 600,
-                  color: "var(--text-dim, #9ca3af)",
+                  color: "var(--text-dim, #2D3748)",
                   marginRight: "8px",
                   display: "inline-flex",
                   alignItems: "center",

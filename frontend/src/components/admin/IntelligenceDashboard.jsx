@@ -1,63 +1,10 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { getKioskC4Dispersal, getVulnerabilityRanking } from "../../api/api";
+import { buildSimulatedMapRanking } from "../../utils/colorCodeMapModel.js";
 import { useI18n } from "../../utils/i18n";
 import "./IntelligenceDashboard.css";
 
-const FALLBACK_RANKING = {
-  global_avg_critical_index: 41.8,
-  zones: [
-    {
-      zone_code: "Z001",
-      zone_name: "Curundú",
-      total_sessions: 18,
-      red_sessions: 12,
-      yellow_sessions: 4,
-      green_sessions: 2,
-      avg_total_score: 3.1,
-      critical_literacy_index: 66.7,
-      vulnerability_rank: 1,
-      dense_vulnerability_rank: 1,
-    },
-    {
-      zone_code: "Z014",
-      zone_name: "Tocumen",
-      total_sessions: 14,
-      red_sessions: 7,
-      yellow_sessions: 5,
-      green_sessions: 2,
-      avg_total_score: 4.2,
-      critical_literacy_index: 50.0,
-      vulnerability_rank: 2,
-      dense_vulnerability_rank: 2,
-    },
-    {
-      zone_code: "Z006",
-      zone_name: "El Chorrillo",
-      total_sessions: 12,
-      red_sessions: 5,
-      yellow_sessions: 4,
-      green_sessions: 3,
-      avg_total_score: 4.8,
-      critical_literacy_index: 41.7,
-      vulnerability_rank: 3,
-      dense_vulnerability_rank: 3,
-    },
-    {
-      zone_code: "Z002",
-      zone_name: "Bethania",
-      total_sessions: 10,
-      red_sessions: 2,
-      yellow_sessions: 5,
-      green_sessions: 3,
-      avg_total_score: 6.1,
-      critical_literacy_index: 20.0,
-      vulnerability_rank: 4,
-      dense_vulnerability_rank: 4,
-    },
-  ],
-};
-
-const FALLBACK_DISPERSAL = {
+const SIMULATED_DISPERSAL = {
   global_avg_c4_score: 1.55,
   kiosks: [
     {
@@ -117,6 +64,8 @@ const FALLBACK_DISPERSAL = {
   ],
 };
 
+const EMPTY_ROWS = [];
+
 function consistencyLabel(stddev, t) {
   const value = Number(stddev || 0);
   if (value === 0) return t("intelligence.consistency.uniform");
@@ -129,47 +78,50 @@ export default function IntelligenceDashboard({
   refreshTrigger = 0,
 }) {
   const { t } = useI18n();
-  const [rankingData, setRankingData] = useState(FALLBACK_RANKING);
-  const [dispersalData, setDispersalData] = useState(FALLBACK_DISPERSAL);
+  const [liveRankingData, setLiveRankingData] = useState(null);
+  const [liveDispersalData, setLiveDispersalData] = useState(null);
+  const [requestSource, setRequestSource] = useState("loading");
+  const [apiError, setApiError] = useState("");
+  const [retryTrigger, setRetryTrigger] = useState(0);
+  const simulatedRankingData = useMemo(() => buildSimulatedMapRanking(), []);
+  const rankingData = forceSimulation ? simulatedRankingData : liveRankingData;
+  const dispersalData = forceSimulation
+    ? SIMULATED_DISPERSAL
+    : liveDispersalData;
+  const source = forceSimulation ? "demo" : requestSource;
+  const visibleApiError = forceSimulation ? "" : apiError;
 
   const fetchIntelligenceData = useCallback(async (signal) => {
-    try {
-      const [rankingRes, dispersalRes] = await Promise.all([
-        getVulnerabilityRanking({ signal }),
-        getKioskC4Dispersal({ signal }),
-      ]);
-
-      const hasZones = Array.isArray(rankingRes?.zones) && rankingRes.zones.length > 0;
-      const hasKiosks = Array.isArray(dispersalRes?.kiosks) && dispersalRes.kiosks.length > 0;
-
-      if (hasZones || hasKiosks) {
-        setRankingData(hasZones ? rankingRes : FALLBACK_RANKING);
-        setDispersalData(hasKiosks ? dispersalRes : FALLBACK_DISPERSAL);
-      } else {
-        setRankingData(FALLBACK_RANKING);
-        setDispersalData(FALLBACK_DISPERSAL);
-      }
-    } catch (error) {
-      if (error.name !== "AbortError") {
-        setRankingData(FALLBACK_RANKING);
-        setDispersalData(FALLBACK_DISPERSAL);
-      }
-    }
+    const [rankingRes, dispersalRes] = await Promise.all([
+      getVulnerabilityRanking({ signal }),
+      getKioskC4Dispersal({ signal }),
+    ]);
+    return { rankingRes, dispersalRes };
   }, []);
 
   useEffect(() => {
-    if (forceSimulation) {
-      setRankingData(FALLBACK_RANKING);
-      setDispersalData(FALLBACK_DISPERSAL);
-      return undefined;
-    }
+    if (forceSimulation) return undefined;
     const controller = new AbortController();
-    fetchIntelligenceData(controller.signal);
+    fetchIntelligenceData(controller.signal)
+      .then(({ rankingRes, dispersalRes }) => {
+        setLiveRankingData(rankingRes);
+        setLiveDispersalData(dispersalRes);
+        setRequestSource("live");
+        setApiError("");
+      })
+      .catch((error) => {
+        if (error?.name !== "AbortError") {
+          setLiveRankingData(null);
+          setLiveDispersalData(null);
+          setRequestSource("error");
+          setApiError(error?.message || t("intelligence.source.apiError"));
+        }
+      });
     return () => controller.abort();
-  }, [fetchIntelligenceData, forceSimulation, refreshTrigger]);
+  }, [fetchIntelligenceData, forceSimulation, refreshTrigger, retryTrigger, t]);
 
-  const zones = rankingData?.zones || [];
-  const kiosks = dispersalData?.kiosks || [];
+  const zones = rankingData?.zones ?? EMPTY_ROWS;
+  const kiosks = dispersalData?.kiosks ?? EMPTY_ROWS;
   const outlierKiosks = useMemo(
     () => kiosks.filter((kiosk) => kiosk.is_outlier),
     [kiosks],
@@ -216,6 +168,27 @@ export default function IntelligenceDashboard({
 
   return (
     <div className="ai-dashboard" aria-label={t("intelligence.dashboardAria")}>
+      <div className="ai-dashboard-status">
+        <span className={`ai-source-badge is-${source}`}>
+          <span className="ai-dot" aria-hidden="true" />
+          {t(`intelligence.source.${source}`)}
+        </span>
+        {visibleApiError && (
+          <div className="ai-api-error" role="alert">
+            <span>{t("intelligence.source.apiError")}: {visibleApiError}</span>
+            <button
+              type="button"
+              onClick={() => {
+                setApiError("");
+                setRequestSource("loading");
+                setRetryTrigger((value) => value + 1);
+              }}
+            >
+              {t("intelligence.source.retry")}
+            </button>
+          </div>
+        )}
+      </div>
       {/* Resumen operativo: hallazgos prioritarios y recomendaciones */}
       <section
         className={`ai-insights-card ${primaryAiAlert.tone === "critical" ? "is-critical" : "is-neutral"}`}
@@ -305,6 +278,11 @@ export default function IntelligenceDashboard({
                 </tr>
               </thead>
               <tbody>
+                {zones.length === 0 && (
+                  <tr>
+                    <td colSpan={5}>{t("intelligence.zones.empty")}</td>
+                  </tr>
+                )}
                 {zones.map((zone, idx) => {
                   const isTop1 = zone.vulnerability_rank === 1 || idx === 0;
                   const indexVal = Number(zone.critical_literacy_index || 0);
@@ -404,6 +382,11 @@ export default function IntelligenceDashboard({
                 </tr>
               </thead>
               <tbody>
+                {kiosks.length === 0 && (
+                  <tr>
+                    <td colSpan={6}>{t("intelligence.kiosks.empty")}</td>
+                  </tr>
+                )}
                 {kiosks.map((kiosk) => (
                   <tr
                     key={kiosk.kiosk_id}

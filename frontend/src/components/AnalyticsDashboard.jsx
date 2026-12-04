@@ -7,10 +7,16 @@ import {
   getAdminMe,
   getAnalyticsSummary,
   getStoredAdminUser,
+  getVulnerabilityRanking,
   logoutAdmin,
   restoreAnalyticsData,
   simulateAnalyticsSample,
 } from "../api/api";
+import {
+  buildSimulatedMapRanking,
+  mergeZonesWithRanking,
+  PANAMA_ZONES_CATALOG,
+} from "../utils/colorCodeMapModel.js";
 import { LanguageSelector, useI18n } from "../utils/i18n";
 import IntelligenceDashboard from "./admin/IntelligenceDashboard";
 import PanamaVectorMapBase from "./map/PanamaVectorMapBase";
@@ -18,6 +24,8 @@ import "./AnalyticsDashboard.css";
 
 const LIVE_SOURCE = "LIVE_API";
 const SIMULATED_SOURCE = "SIMULATED_50_SESSIONS";
+const API_ERROR_SOURCE = "API_ERROR";
+const LOADING_SOURCE = "LOADING";
 
 const gateErrorStyle = {
   background: "#ef44441a",
@@ -40,14 +48,6 @@ const CATEGORY_META = [
   },
   { key: "c3_mobile_icons", label: "C3", nameKey: "analytics.competency.c3", max: 2 },
   { key: "c4_cybersecurity", label: "C4", nameKey: "analytics.competency.c4", max: 3 },
-];
-
-const ZONE_META = [
-  { code: "Z001", name: "Ciudad de Panamá", position: [8.9824, -79.5199] },
-  { code: "Z002", name: "Colón", position: [9.3547, -79.9001] },
-  { code: "Z003", name: "San Miguelito", position: [9.034, -79.5] },
-  { code: "Z004", name: "Arraiján", position: [8.95, -79.7] },
-  { code: "Z005", name: "Tocumen", position: [9.08, -79.38] },
 ];
 
 const STATUS_META = {
@@ -77,6 +77,12 @@ const STATUS_META = {
     tone: "success",
     color: "#10B981",
     priorityKey: "analytics.status.green.priority",
+  },
+  NO_DATA: {
+    label: "NO_DATA",
+    tagKey: "mapa.level.noData",
+    tone: "neutral",
+    color: "#64748B",
   },
 };
 
@@ -113,57 +119,18 @@ function statusFromDistribution(red, yellow, green) {
   return Object.entries(distribution).sort((a, b) => b[1] - a[1])[0][0];
 }
 
-function buildZoneRows(summary, simulated) {
-  const total = summary.funnel.total_sessions;
-  const completed = summary.funnel.completed_sessions;
-  const abandoned = summary.funnel.abandoned_sessions;
-  const weights = [0.31, 0.18, 0.22, 0.14, 0.15];
-  const rows = [];
-  let assignedTotal = 0;
-  let assignedCompleted = 0;
-
-  ZONE_META.forEach((zone, index) => {
-    const zoneTotal =
-      index === weights.length - 1
-        ? total - assignedTotal
-        : Math.round(total * weights[index]);
-    const zoneCompleted =
-      index === weights.length - 1
-        ? completed - assignedCompleted
-        : Math.min(zoneTotal, Math.round(completed * weights[index]));
-    const zoneAbandoned = Math.max(0, zoneTotal - zoneCompleted);
-    const score = round(
-      (summary.category_averages.c1_visual_signs +
-        summary.category_averages.c2_sentence_comprehension +
-        summary.category_averages.c3_mobile_icons +
-        summary.category_averages.c4_cybersecurity) /
-        4,
-    );
-    const variation = simulated ? [0.75, 0.88, 0.62, 1.05, 0.94][index] : 1;
-    const zoneScore = round(Math.min(10, Math.max(0, score * variation)));
-    const red = Math.round(
-      (summary.classifications.red * (1 + (index === 2 ? 0.35 : 0))) /
-        ZONE_META.length,
-    );
-    const yellow = Math.round(summary.classifications.yellow / ZONE_META.length);
-    const green = Math.max(0, zoneCompleted - red - yellow);
-
-    rows.push({
-      ...zone,
-      total: zoneTotal,
-      completed: zoneCompleted,
-      abandoned: zoneAbandoned,
-      completionRate: zoneTotal ? (zoneCompleted / zoneTotal) * 100 : 0,
-      score: zoneScore,
-      status: statusFromDistribution(red, yellow, green),
-    });
-    assignedTotal += zoneTotal;
-    assignedCompleted += zoneCompleted;
-  });
-
-  return rows.map((row) => ({
-    ...row,
-    abandoned: Math.min(row.abandoned, abandoned),
+function buildZoneRowsFromRanking(ranking) {
+  return mergeZonesWithRanking(PANAMA_ZONES_CATALOG, ranking).map((zone) => ({
+    ...zone,
+    total: zone.total_sessions,
+    score: zone.avg_total_score,
+    status: zone.total_sessions
+      ? statusFromDistribution(
+          zone.red_sessions,
+          zone.yellow_sessions,
+          zone.green_sessions,
+        )
+      : "NO_DATA",
   }));
 }
 
@@ -183,7 +150,10 @@ function generateSimulation() {
     },
   };
 
-  return { summary, zones: buildZoneRows(summary, true) };
+  return {
+    summary,
+    zones: buildZoneRowsFromRanking(buildSimulatedMapRanking()),
+  };
 }
 
 function normalizeLiveSummary(summary) {
@@ -262,7 +232,7 @@ export default function AnalyticsDashboard() {
   const [activeTab, setActiveTab] = useState("general");
   const [summary, setSummary] = useState(emptySummary);
   const [zones, setZones] = useState([]);
-  const [source, setSource] = useState(LIVE_SOURCE);
+  const [source, setSource] = useState(LOADING_SOURCE);
   const [loading, setLoading] = useState(false);
   const [apiError, setApiError] = useState("");
   const [refreshTrigger, setRefreshTrigger] = useState(0);
@@ -310,11 +280,16 @@ export default function AnalyticsDashboard() {
   const loadLiveData = useCallback(async () => {
     if (!authenticated) return;
     setLoading(true);
+    setSource(LOADING_SOURCE);
     setApiError("");
     try {
-      const liveSummary = normalizeLiveSummary(await getAnalyticsSummary());
+      const [rawSummary, ranking] = await Promise.all([
+        getAnalyticsSummary(),
+        getVulnerabilityRanking(),
+      ]);
+      const liveSummary = normalizeLiveSummary(rawSummary);
       setSummary(liveSummary);
-      setZones(buildZoneRows(liveSummary, false));
+      setZones(buildZoneRowsFromRanking(ranking));
       setSource(LIVE_SOURCE);
       setRefreshTrigger((prev) => prev + 1);
     } catch (error) {
@@ -334,7 +309,7 @@ export default function AnalyticsDashboard() {
       const simulation = generateSimulation();
       setSummary(simulation.summary);
       setZones(simulation.zones);
-      setSource(SIMULATED_SOURCE);
+      setSource(API_ERROR_SOURCE);
     } finally {
       setLoading(false);
     }
@@ -375,14 +350,16 @@ export default function AnalyticsDashboard() {
 
   const handleSimulation = async () => {
     setLoading(true);
+    setSource(LOADING_SOURCE);
     setApiError("");
     try {
       const result = await simulateAnalyticsSample(50);
       const rawSummary = result?.summary || (await getAnalyticsSummary());
+      const ranking = await getVulnerabilityRanking();
       const liveSummary = normalizeLiveSummary(rawSummary);
       setSummary(liveSummary);
-      setZones(buildZoneRows(liveSummary, false));
-      setSource(LIVE_SOURCE);
+      setZones(buildZoneRowsFromRanking(ranking));
+      setSource(SIMULATED_SOURCE);
       setRefreshTrigger((prev) => prev + 1);
     } catch (error) {
       if (error?.status === 403) {
@@ -401,7 +378,7 @@ export default function AnalyticsDashboard() {
       const simulation = generateSimulation();
       setSummary(simulation.summary);
       setZones(simulation.zones);
-      setSource(SIMULATED_SOURCE);
+      setSource(API_ERROR_SOURCE);
     } finally {
       setLoading(false);
     }
@@ -409,15 +386,19 @@ export default function AnalyticsDashboard() {
 
   const handleRestore = async () => {
     setLoading(true);
+    setSource(LOADING_SOURCE);
     setApiError("");
     try {
-      const restored = await restoreAnalyticsData();
+      const [restored, ranking] = await Promise.all([
+        restoreAnalyticsData(),
+        getVulnerabilityRanking(),
+      ]);
       const liveSummary = normalizeLiveSummary(restored);
       setSummary(liveSummary);
-      setZones(buildZoneRows(liveSummary, false));
+      setZones(buildZoneRowsFromRanking(ranking));
       setSource(LIVE_SOURCE);
       setRefreshTrigger((prev) => prev + 1);
-    } catch (error) {
+    } catch {
       await loadLiveData();
     } finally {
       setLoading(false);
@@ -460,16 +441,20 @@ export default function AnalyticsDashboard() {
         category.max,
       ]),
       [],
-      ["zone_code", "zone_name", "total", "completed", "completion_rate", "score", "status", "priority"],
+      ["zone_code", "zone_name", "total_sessions", "red_sessions", "yellow_sessions", "green_sessions", "critical_literacy_index", "average_score", "status", "priority"],
       ...zones.map((zone) => [
         zone.code,
         zone.name,
         zone.total,
-        zone.completed,
-        `${round(zone.completionRate)}%`,
-        zone.score,
+        zone.red_sessions,
+        zone.yellow_sessions,
+        zone.green_sessions,
+        zone.total_sessions ? `${round(zone.critical_literacy_index)}%` : "",
+        zone.total_sessions ? zone.score : "",
         zone.status,
-        t(STATUS_META[zone.status].priorityKey),
+        STATUS_META[zone.status].priorityKey
+          ? t(STATUS_META[zone.status].priorityKey)
+          : "",
       ]),
     ];
     downloadFile(
@@ -565,6 +550,12 @@ export default function AnalyticsDashboard() {
   const classificationShare = (count) =>
     classifiedTotal ? (count / classifiedTotal) * 100 : 0;
   const isLiveSource = source === LIVE_SOURCE;
+  const sourceClass = {
+    [API_ERROR_SOURCE]: "is-error",
+    [SIMULATED_SOURCE]: "is-simulated",
+    [LOADING_SOURCE]: "is-loading",
+    [LIVE_SOURCE]: "is-live",
+  }[source];
   const action2Title =
     redZones.length === 1
       ? t("analytics.actionsPanel.item2TitleOne")
@@ -611,9 +602,17 @@ export default function AnalyticsDashboard() {
           </div>
 
           <div className="analytics-command-side">
-            <span className={`analytics-source-badge ${isLiveSource ? "is-live" : "is-simulated"}`}>
+            <span className={`analytics-source-badge ${sourceClass}`}>
               <span className="status-dot" aria-hidden="true" />
-              {isLiveSource ? t("analytics.source.live") : t("analytics.source.demo")}
+              {t(
+                isLiveSource
+                  ? "analytics.source.live"
+                  : source === API_ERROR_SOURCE
+                    ? "analytics.source.error"
+                    : source === LOADING_SOURCE
+                      ? "analytics.source.loading"
+                      : "analytics.source.demo",
+              )}
             </span>
             <div className="analytics-command-actions">
               {currentUser && (
@@ -830,8 +829,8 @@ export default function AnalyticsDashboard() {
                 <div className="analytics-panel-heading"><div><p className="analytics-eyebrow">{t("analytics.zones.eyebrow")}</p><h2>{t("analytics.zones.title")}</h2></div></div>
                 <div className="analytics-table-wrap">
                   <table className="analytics-table">
-                    <thead><tr><th>{t("analytics.zones.colZone")}</th><th>{t("analytics.zones.colSessions")}</th><th>{t("analytics.zones.colCompletion")}</th><th>{t("analytics.zones.colScore")}</th><th>{t("analytics.zones.colStatus")}</th><th>{t("analytics.zones.colPriority")}</th></tr></thead>
-                    <tbody>{zones.map((zone) => <tr key={zone.code}><td><strong>{zone.code}</strong><span>{zone.name}</span></td><td>{zone.total}</td><td>{round(zone.completionRate)}%</td><td>{zone.score}</td><td><span className={`analytics-tag is-${STATUS_META[zone.status].tone}`}>{t(STATUS_META[zone.status].tagKey)}</span></td><td>{t(STATUS_META[zone.status].priorityKey)}</td></tr>)}</tbody>
+                    <thead><tr><th>{t("analytics.zones.colZone")}</th><th>{t("analytics.zones.colSessions")}</th><th>{t("analytics.zones.colCriticalIndex")}</th><th>{t("analytics.zones.colScore")}</th><th>{t("analytics.zones.colStatus")}</th><th>{t("analytics.zones.colPriority")}</th></tr></thead>
+                    <tbody>{zones.map((zone) => <tr key={zone.code}><td><strong>{zone.code}</strong><span>{zone.name}</span></td><td>{zone.total}</td><td>{zone.total_sessions ? `${round(zone.critical_literacy_index)}%` : "—"}</td><td>{zone.total_sessions ? zone.score : "—"}</td><td><span className={`analytics-tag is-${STATUS_META[zone.status].tone}`}>{t(STATUS_META[zone.status].tagKey)}</span></td><td>{STATUS_META[zone.status].priorityKey ? t(STATUS_META[zone.status].priorityKey) : "—"}</td></tr>)}</tbody>
                   </table>
                 </div>
               </article>
@@ -871,9 +870,9 @@ export default function AnalyticsDashboard() {
                   {zones.map((zone) => (
                     <CircleMarker key={zone.code} center={zone.position} radius={12} pathOptions={{ color: STATUS_META[zone.status].color, fillColor: STATUS_META[zone.status].color, fillOpacity: 0.75 }}>
                       <Tooltip direction="top" offset={[0, -6]}>
-                        <strong>{zone.code} · {zone.name}</strong><br />{t("analytics.map.popupStats", { total: zone.total, rate: round(zone.completionRate) })}
+                        <strong>{zone.code} · {zone.name}</strong><br />{zone.total_sessions ? t("analytics.map.popupStats", { total: zone.total, index: round(zone.critical_literacy_index) }) : t("mapa.popup.noData")}
                       </Tooltip>
-                      <Popup><strong>{zone.code} · {zone.name}</strong><br />{t("analytics.map.popupStats", { total: zone.total, rate: round(zone.completionRate) })}<br />{t("analytics.map.popupStatus", { status: t(STATUS_META[zone.status].tagKey) })}</Popup>
+                      <Popup><strong>{zone.code} · {zone.name}</strong><br />{zone.total_sessions ? t("analytics.map.popupStats", { total: zone.total, index: round(zone.critical_literacy_index) }) : t("mapa.popup.noData")}<br />{t("analytics.map.popupStatus", { status: t(STATUS_META[zone.status].tagKey) })}</Popup>
                     </CircleMarker>
                   ))}
                 </PanamaVectorMapBase>

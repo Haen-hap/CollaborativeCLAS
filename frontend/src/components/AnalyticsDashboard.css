@@ -379,6 +379,18 @@
   color: var(--gbm-amber);
 }
 
+.analytics-source-badge.is-error {
+  background: var(--gbm-red-tint);
+  border-color: var(--gbm-red-line);
+  color: var(--gbm-red-ink);
+}
+
+.analytics-source-badge.is-loading {
+  background: var(--gbm-gray);
+  border-color: var(--gbm-border);
+  color: var(--gbm-charcoal-muted);
+}
+
 /* ---------- Body ---------- */
 .analytics-body {
   max-width: 1450px;
@@ -630,6 +642,12 @@
   background: var(--gbm-green-tint);
   border-color: var(--gbm-green-line);
   color: var(--gbm-green-ink);
+}
+
+.analytics-tag.is-neutral {
+  background: var(--gbm-gray);
+  border-color: var(--gbm-border);
+  color: var(--gbm-charcoal-muted);
 }
 
 /* Tables and competency matrix */

@@ -526,6 +526,9 @@ export default function ColorCodeMapView() {
                 <span>{t("mapa.legend.global")}</span>
                 <strong>{formatNumber(globalAverage)}%</strong>
               </div>
+              <p className="color-map-legend-note">
+                {t("mapa.legend.coordinatesNote")}
+              </p>
             </div>
           )}
         </aside>

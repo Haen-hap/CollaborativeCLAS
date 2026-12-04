@@ -569,6 +569,13 @@
   font-weight: 800;
 }
 
+.color-map-legend-note {
+  margin: 10px 0 0;
+  color: var(--cm-charcoal-muted);
+  font-size: 10px;
+  line-height: 1.4;
+}
+
 .color-map-legend.is-collapsed {
   width: auto;
 }
@@ -623,7 +630,8 @@
 }
 
 .color-map-level-badge.is-high {
-  background: #d97706;
+  background: #f97316;
+  color: #3b1d00;
 }
 
 .color-map-level-badge.is-moderate {
