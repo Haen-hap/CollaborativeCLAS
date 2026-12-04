@@ -12,6 +12,7 @@ if (typeof window !== 'undefined' && 'serviceWorker' in navigator) {
     window.location.pathname.startsWith('/admin') ||
     window.location.pathname.startsWith('/qr') ||
     window.location.pathname.startsWith('/login') ||
+    window.location.pathname.startsWith('/mapa') ||
     window.location.pathname.startsWith('/register')
 
   if (import.meta.env.DEV || isDashboardRoute) {

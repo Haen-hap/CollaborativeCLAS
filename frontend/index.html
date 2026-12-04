@@ -74,7 +74,6 @@
       <div id="panel"></div>
       <div id="modal"><div><span id="modal-message">¿Sigues ahí, amigo?</span><button id="modal-button" class="btn" onclick="poke()">Sí, sigo aquí</button></div></div>
     </div>
-    <script src="/js/i18n.js"></script>
     <script>
       (function () {
         var path = window.location.pathname || "/";
@@ -83,6 +82,7 @@
           path.startsWith("/admin") ||
           path.startsWith("/qr") ||
           path.startsWith("/login") ||
+          path.startsWith("/mapa") ||
           path.startsWith("/register");
         if (isReactRoute) {
           var ninaApp = document.getElementById("app");
@@ -96,7 +96,7 @@
           link.rel = "stylesheet";
           link.href = "/css/styles.css";
           document.head.appendChild(link);
-          ["/js/config.js", "/js/icons.js", "/js/audio.js", "/js/data.js", "/js/api.js", "/js/game.js"].forEach(function (src) {
+          ["/js/i18n.js", "/js/config.js", "/js/icons.js", "/js/audio.js", "/js/data.js", "/js/api.js", "/js/game.js"].forEach(function (src) {
             var s = document.createElement("script");
             s.src = src;
             s.async = false;

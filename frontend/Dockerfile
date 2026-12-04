@@ -7,11 +7,7 @@ RUN npm install
 
 COPY . .
 
-RUN npm run build && \
-    mkdir -p dist/css dist/js dist/icons && \
-    cp -r css/* dist/css/ && \
-    cp -r js/* dist/js/ && \
-    cp -r icons/* dist/icons/
+RUN npm run build
 
 EXPOSE 5173
 
