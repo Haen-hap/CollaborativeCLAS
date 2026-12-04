@@ -1,3 +1,6 @@
+import json
+from datetime import datetime, timedelta, timezone
+
 import pytest
 
 from app.core.settings import settings
@@ -99,7 +102,51 @@ def test_backup_status_falls_back_when_missing_or_invalid(
 
     response = test_client.get("/api/admin/ops/backup-status")
     assert response.status_code == 200
-    assert response.json() == {"status": "unavailable"}
+    assert response.json() == {
+        "status": "unavailable",
+        "is_stale": True,
+        "age_seconds": None,
+    }
+
+
+@pytest.mark.parametrize(
+    ("age", "expected_stale"),
+    [(99, False), (201, True)],
+)
+def test_backup_status_reports_age_and_staleness(
+    test_client, ops_admin, monkeypatch, tmp_path, age, expected_stale
+):
+    monkeypatch.setattr("app.routers.ops.BACKUP_INTERVAL_SECONDS", 100)
+    path = tmp_path / "latest-backup.json"
+    timestamp = datetime.now(timezone.utc) - timedelta(seconds=age)
+    path.write_text(
+        json.dumps({"status": "ok", "timestamp": timestamp.isoformat()}),
+        encoding="utf-8",
+    )
+    monkeypatch.setattr("app.routers.ops.BACKUP_STATUS_PATH", path)
+
+    response = test_client.get("/api/admin/ops/backup-status")
+
+    assert response.status_code == 200
+    assert response.json()["is_stale"] is expected_stale
+    assert isinstance(response.json()["age_seconds"], int)
+
+
+def test_backup_status_marks_invalid_timestamp_stale(
+    test_client, ops_admin, monkeypatch, tmp_path
+):
+    path = tmp_path / "latest-backup.json"
+    path.write_text(
+        json.dumps({"status": "ok", "timestamp": "not-a-timestamp"}),
+        encoding="utf-8",
+    )
+    monkeypatch.setattr("app.routers.ops.BACKUP_STATUS_PATH", path)
+
+    response = test_client.get("/api/admin/ops/backup-status")
+
+    assert response.status_code == 200
+    assert response.json()["is_stale"] is True
+    assert response.json()["age_seconds"] is None
 
 
 def test_network_config_uses_environment_default_when_database_config_absent(

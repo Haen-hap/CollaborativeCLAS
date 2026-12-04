@@ -3,6 +3,7 @@ set -eu
 
 MODE=drill
 KEEP_TEMP=0
+FORCE_DROP_TEMP=0
 TARGET_DB=cclas_restore_drill
 DUMP_NAME=
 FILE_SET=0
@@ -14,7 +15,7 @@ log() {
 }
 
 usage() {
-    printf 'Usage: %s [--file <name> | <name>] [--target-db <name>] [--keep-temp] [--full --confirm-overwrite]\n' "$0" >&2
+    printf 'Usage: %s [--file <name> | <name>] [--target-db <name>] [--keep-temp] [--force-drop-temp] [--full --confirm-overwrite]\n' "$0" >&2
     printf 'Default mode is a non-destructive restore drill on the running db-backup container.\n' >&2
 }
 
@@ -67,6 +68,10 @@ while [ "$#" -gt 0 ]; do
             KEEP_TEMP=1
             shift
             ;;
+        --force-drop-temp)
+            FORCE_DROP_TEMP=1
+            shift
+            ;;
         --full)
             FULL=1
             MODE=full
@@ -110,6 +115,9 @@ fi
 if [ "$FULL" -eq 1 ] && [ "$KEEP_TEMP" -eq 1 ]; then
     fail "--keep-temp is only valid in drill mode"
 fi
+if [ "$FULL" -eq 1 ] && [ "$FORCE_DROP_TEMP" -eq 1 ]; then
+    fail "--force-drop-temp is only valid in drill mode"
+fi
 if [ -n "$DUMP_NAME" ]; then
     validate_dump_name "$DUMP_NAME" || fail "invalid backup filename: $DUMP_NAME"
 fi
@@ -117,13 +125,24 @@ validate_identifier "$TARGET_DB" || fail "invalid --target-db: $TARGET_DB"
 [ "$TARGET_DB" != "${POSTGRES_DB:-cclas}" ] || fail "--target-db must differ from the primary database"
 command -v docker >/dev/null 2>&1 || fail "docker is required"
 
-docker compose exec -T db-backup sh -eu -s -- "$DUMP_NAME" "$MODE" "$TARGET_DB" "$KEEP_TEMP" <<'REMOTE'
+if [ "$FULL" -eq 1 ]; then
+    running_services=$(docker compose ps --status running --services) || fail "cannot verify Compose service state"
+    case " $running_services " in
+        *" backend "*)
+            fail "backend must be stopped before a full restore; run 'docker compose stop backend' and retry"
+            ;;
+    esac
+    log "Verified backend service is stopped for full restore."
+fi
+
+docker compose exec -T db-backup sh -eu -s -- "$DUMP_NAME" "$MODE" "$TARGET_DB" "$KEEP_TEMP" "$FORCE_DROP_TEMP" <<'REMOTE'
 set -eu
 
 ARG_DUMP=${1:-}
 ARG_MODE=${2:-drill}
 ARG_TARGET=${3:-cclas_restore_drill}
 ARG_KEEP=${4:-0}
+ARG_FORCE_DROP=${5:-0}
 
 PRIMARY_DB=${POSTGRES_DB:-cclas}
 PGUSER_VAL=${POSTGRES_USER:-postgres}
@@ -165,6 +184,7 @@ case "$MODE" in drill|full) ;; *) die "invalid restore mode" ;; esac
 validate_identifier "$TARGET_DB" || die "invalid target database name"
 [ "$TARGET_DB" != "$PRIMARY_DB" ] || die "target database must differ from primary"
 case "$KEEP_TEMP" in 0|1) ;; *) die "invalid keep-temp flag" ;; esac
+case "$ARG_FORCE_DROP" in 0|1) ;; *) die "invalid force-drop-temp flag" ;; esac
 
 cd /backups
 if [ -z "$DUMP_NAME" ]; then
@@ -194,6 +214,26 @@ drop_db() {
     dropdb -h "$PGHOST_VAL" -U "$PGUSER_VAL" --maintenance-db=postgres --if-exists "$1"
 }
 
+database_exists() {
+    result=$(psql -X -q -A -t -v ON_ERROR_STOP=1 \
+        -h "$PGHOST_VAL" -U "$PGUSER_VAL" -d postgres \
+        -c "SELECT 1 FROM pg_database WHERE datname = '$1';") || return 1
+    printf '%s' "$result" | tr -d '[:space:]'
+}
+
+manifest_count() {
+    awk -F= -v table_name="$1" '
+        $1 == table_name && $2 ~ /^[0-9]+$/ {
+            count += 1
+            value = $2
+        }
+        END {
+            if (count != 1) exit 1
+            print value
+        }
+    ' "$MANIFEST_PATH"
+}
+
 cleanup_drill() {
     status=$?
     trap - EXIT
@@ -210,26 +250,45 @@ trap 'exit 130' INT
 trap 'exit 143' TERM
 
 if [ "$MODE" = drill ]; then
-    drop_db "$TARGET_DB" >/dev/null || die "cannot drop stale drill database"
+    target_exists=$(database_exists "$TARGET_DB") || {
+        die "cannot check whether drill database $TARGET_DB exists"
+    }
+    if [ "$target_exists" = "1" ]; then
+        if [ "$ARG_FORCE_DROP" -ne 1 ]; then
+            die "drill database $TARGET_DB already exists; pass --force-drop-temp to replace it"
+        fi
+        drop_db "$TARGET_DB" >/dev/null || die "cannot drop existing drill database"
+    fi
     createdb -h "$PGHOST_VAL" -U "$PGUSER_VAL" --maintenance-db=postgres "$TARGET_DB" || die "cannot create drill database"
     DRILL_CREATED=1
     printf 'Restoring %s into temporary database %s ...\n' "$DUMP_NAME" "$TARGET_DB"
     pg_restore -h "$PGHOST_VAL" -U "$PGUSER_VAL" --no-owner --no-privileges -d "$TARGET_DB" "/backups/$DUMP_NAME" || die "restore drill failed"
 
-    printf '%-24s %12s %12s %8s\n' TABLE PRIMARY RESTORED MATCH
+    MANIFEST_PATH="/backups/${DUMP_NAME}.counts"
+    if [ -f "$MANIFEST_PATH" ]; then
+        printf 'Comparing restored counts with %s\n' "${DUMP_NAME}.counts"
+        printf '%-24s %12s %12s %8s\n' TABLE EXPECTED RESTORED MATCH
+    else
+        printf 'No count manifest; comparing restored counts with the live primary database.\n'
+        printf '%-24s %12s %12s %8s\n' TABLE PRIMARY RESTORED MATCH
+    fi
     mismatches=0
     for table in $TABLES; do
-        live_count=$(count_rows "$PRIMARY_DB" "$table") || die "cannot count $table in primary"
         drill_count=$(count_rows "$TARGET_DB" "$table") || die "cannot count $table in drill"
-        case "$live_count" in ''|*[!0-9]*) die "invalid primary count for $table" ;; esac
         case "$drill_count" in ''|*[!0-9]*) die "invalid restored count for $table" ;; esac
-        if [ "$live_count" -eq "$drill_count" ]; then
+        if [ -f "$MANIFEST_PATH" ]; then
+            expected_count=$(manifest_count "$table") || die "invalid or missing manifest count for $table"
+        else
+            expected_count=$(count_rows "$PRIMARY_DB" "$table") || die "cannot count $table in primary"
+        fi
+        case "$expected_count" in ''|*[!0-9]*) die "invalid expected count for $table" ;; esac
+        if [ "$expected_count" -eq "$drill_count" ]; then
             match=OK
         else
             match=FAIL
             mismatches=$((mismatches + 1))
         fi
-        printf '%-24s %12s %12s %8s\n' "$table" "$live_count" "$drill_count" "$match"
+        printf '%-24s %12s %12s %8s\n' "$table" "$expected_count" "$drill_count" "$match"
     done
     if [ "$mismatches" -ne 0 ]; then
         die "row-count parity failed for $mismatches table(s)"

@@ -1,5 +1,7 @@
 import ipaddress
 import json
+import os
+from datetime import datetime, timezone
 from pathlib import Path
 from typing import Literal, Optional
 
@@ -17,6 +19,9 @@ from app.services.audit import record_audit_event
 
 router = APIRouter(prefix="/api/admin/ops", tags=["admin-ops"])
 BACKUP_STATUS_PATH = Path("/run/cclas-backups/latest-backup.json")
+BACKUP_INTERVAL_SECONDS = int(os.getenv("BACKUP_INTERVAL_SECONDS", "21600"))
+if BACKUP_INTERVAL_SECONDS <= 0:
+    raise ValueError("BACKUP_INTERVAL_SECONDS must be a positive integer")
 DEFAULT_EVENT_MODE = "lan_offline"
 
 
@@ -70,8 +75,26 @@ def read_backup_status(
         with BACKUP_STATUS_PATH.open(encoding="utf-8") as status_file:
             data = json.load(status_file)
     except (OSError, UnicodeDecodeError, json.JSONDecodeError):
-        return {"status": "unavailable"}
-    return data if isinstance(data, dict) else {"status": "unavailable"}
+        return {"status": "unavailable", "is_stale": True, "age_seconds": None}
+    if not isinstance(data, dict):
+        return {"status": "unavailable", "is_stale": True, "age_seconds": None}
+
+    timestamp = data.get("timestamp")
+    try:
+        backup_time = datetime.fromisoformat(str(timestamp).replace("Z", "+00:00"))
+        if backup_time.tzinfo is None:
+            backup_time = backup_time.replace(tzinfo=timezone.utc)
+        age_seconds = max(
+            0, int((datetime.now(timezone.utc) - backup_time).total_seconds())
+        )
+    except (TypeError, ValueError):
+        age_seconds = None
+
+    data["age_seconds"] = age_seconds
+    data["is_stale"] = (
+        age_seconds is None or age_seconds > 2 * BACKUP_INTERVAL_SECONDS
+    )
+    return data
 
 
 @router.get("/network-config")
@@ -81,13 +104,13 @@ def read_network_config(
     _admin: AdminUser = Depends(get_current_admin),
 ) -> dict:
     client_ip = resolve_effective_ip(request)
-    allowed_cidrs, source = get_effective_admin_cidrs(db)
     config = (
         db.query(RuntimeConfig)
         .filter(RuntimeConfig.id == 1)
         .populate_existing()
         .first()
     )
+    allowed_cidrs, source = get_effective_admin_cidrs(db, config)
     return {
         "allowed_admin_cidrs": allowed_cidrs,
         "event_mode": config.event_mode if config is not None else DEFAULT_EVENT_MODE,

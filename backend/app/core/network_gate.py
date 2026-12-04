@@ -1,4 +1,6 @@
 import ipaddress
+from typing import Optional
+
 from fastapi import Depends, HTTPException, Request, status
 from sqlalchemy.orm import Session
 
@@ -62,14 +64,17 @@ def is_ip_allowed(ip_str: str, allowed_cidrs_str: str) -> bool:
     return False
 
 
-def get_effective_admin_cidrs(db: Session) -> tuple[list[str], str]:
-    """Reads the current database policy, falling back to the environment default."""
-    config = (
-        db.query(RuntimeConfig)
-        .filter(RuntimeConfig.id == 1)
-        .populate_existing()
-        .first()
-    )
+def get_effective_admin_cidrs(
+    db: Session, config: Optional[RuntimeConfig] = None
+) -> tuple[list[str], str]:
+    """Reads the current policy, using a supplied row to avoid another query."""
+    if config is None:
+        config = (
+            db.query(RuntimeConfig)
+            .filter(RuntimeConfig.id == 1)
+            .populate_existing()
+            .first()
+        )
     if config is not None and config.allowed_admin_cidrs is not None:
         return list(config.allowed_admin_cidrs), "database"
     return (

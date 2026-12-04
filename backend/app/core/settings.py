@@ -12,7 +12,7 @@ class Settings(BaseSettings):
     cors_origins: str = "http://localhost:5173,http://127.0.0.1:5173"
 
     # Red y autenticación administrativa (Factor 1 + Factor 2)
-    admin_allowed_cidrs: str = "127.0.0.1/32,::1/128,172.16.0.0/12,10.42.0.1/32"
+    admin_allowed_cidrs: str = "127.0.0.1/32,::1/128,172.16.0.0/12,10.42.0.0/24"
     admin_secret_key: str
     admin_invite_code: str
     admin_token_expire_seconds: int = 28800

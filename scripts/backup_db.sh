@@ -11,6 +11,7 @@ PGDB_VAL=${POSTGRES_DB:-cclas}
 
 TMP_DUMP=
 TMP_CHECKSUM=
+TMP_COUNTS=
 TMP_STATUS=
 ERROR_MSG=
 DUMP_NAME=
@@ -19,6 +20,7 @@ SHA256_HEX=
 SIZE_BYTES=
 PG_VERSION=
 RETENTION_COUNT=0
+TABLES='assessment_sessions assessment_results rewards admin_users audit_logs visits daily_counters'
 
 log() {
     printf '%s %s\n' "$(date -u '+%Y-%m-%dT%H:%M:%SZ')" "$*" >&2
@@ -73,6 +75,19 @@ validate_positive_int() {
     return 0
 }
 
+validate_database_name() {
+    case "$1" in
+        ''|*[!A-Za-z0-9_.-]*)
+            return 1
+            ;;
+    esac
+    [ "${#1}" -le 63 ]
+}
+
+json_escape() {
+    printf '%s' "$1" | sed 's/\\/\\\\/g; s/"/\\"/g'
+}
+
 validate_positive_int BACKUP_INTERVAL_SECONDS "$INTERVAL"
 validate_positive_int BACKUP_KEEP_COUNT "$KEEP_COUNT"
 
@@ -88,6 +103,10 @@ cleanup_temps() {
         rm -f "$TMP_CHECKSUM" 2>/dev/null || :
         TMP_CHECKSUM=
     fi
+    if [ -n "$TMP_COUNTS" ]; then
+        rm -f "$TMP_COUNTS" 2>/dev/null || :
+        TMP_COUNTS=
+    fi
     if [ -n "$TMP_STATUS" ]; then
         rm -f "$TMP_STATUS" 2>/dev/null || :
         TMP_STATUS=
@@ -97,9 +116,11 @@ cleanup_temps() {
 trap 'cleanup_temps; exit 130' HUP INT TERM
 
 write_status_ok() {
+    json_dump_name=$(json_escape "$DUMP_NAME")
+    json_counts_name=$(json_escape "${DUMP_NAME}.counts")
     TMP_STATUS="$BACKUP_DIR/latest-backup.json.tmp.$$"
-    if ! printf '{\n  "status": "ok",\n  "timestamp": "%s",\n  "filename": "%s",\n  "size_bytes": %s,\n  "sha256": "%s",\n  "verified": true,\n  "pg_version": "%s",\n  "retention_count": %s\n}\n' \
-        "$ISO_TS" "$DUMP_NAME" "$SIZE_BYTES" "$SHA256_HEX" "$PG_VERSION" "$RETENTION_COUNT" > "$TMP_STATUS"; then
+    if ! printf '{\n  "status": "ok",\n  "timestamp": "%s",\n  "filename": "%s",\n  "counts_file": "%s",\n  "size_bytes": %s,\n  "sha256": "%s",\n  "verified": true,\n  "pg_version": "%s",\n  "retention_count": %s\n}\n' \
+        "$ISO_TS" "$json_dump_name" "$json_counts_name" "$SIZE_BYTES" "$SHA256_HEX" "$PG_VERSION" "$RETENTION_COUNT" > "$TMP_STATUS"; then
         cleanup_temps
         return 1
     fi
@@ -116,13 +137,14 @@ write_status_ok() {
 }
 
 write_status_failed() {
-    error_text=$(printf '%s' "$1" | tr '"\n\r\\' '    ' | cut -c1-160)
+    error_text=$(printf '%s' "$1" | LC_ALL=C tr '\001-\037' ' ' | cut -c1-160)
+    json_error_text=$(json_escape "$error_text")
     if ! mkdir -p "$BACKUP_DIR" 2>/dev/null; then
         return 1
     fi
     TMP_STATUS="$BACKUP_DIR/latest-backup.json.tmp.$$"
     if ! printf '{\n  "status": "failed",\n  "verified": false,\n  "timestamp": "%s",\n  "error": "%s"\n}\n' \
-        "$(date -u '+%Y-%m-%dT%H:%M:%SZ')" "$error_text" > "$TMP_STATUS"; then
+        "$(date -u '+%Y-%m-%dT%H:%M:%SZ')" "$json_error_text" > "$TMP_STATUS"; then
         cleanup_temps
         return 1
     fi
@@ -154,6 +176,11 @@ do_backup() {
     ERROR_MSG=
     cleanup_temps
 
+    if ! validate_database_name "$PGDB_VAL"; then
+        ERROR_MSG="invalid POSTGRES_DB identifier"
+        return 1
+    fi
+
     compact_ts=$(date -u '+%Y%m%dT%H%M%SZ') || {
         ERROR_MSG="timestamp failed"
         return 1
@@ -175,6 +202,64 @@ do_backup() {
         return 1
     fi
 
+    database_bytes=$(psql -X -q -A -t -v ON_ERROR_STOP=1 \
+        -h "$PGHOST_VAL" -U "$PGUSER_VAL" -d "$PGDB_VAL" \
+        -c 'SELECT pg_database_size(current_database());') || {
+        ERROR_MSG="cannot determine database size"
+        return 1
+    }
+    database_bytes=$(printf '%s' "$database_bytes" | tr -d '[:space:]')
+    case "$database_bytes" in
+        ''|*[!0-9]*)
+            ERROR_MSG="invalid database size"
+            return 1
+            ;;
+    esac
+    free_kb=$(df -Pk "$BACKUP_DIR" | awk 'END { print $4 }') || {
+        ERROR_MSG="cannot determine free backup space"
+        return 1
+    }
+    case "$free_kb" in
+        ''|*[!0-9]*)
+            ERROR_MSG="invalid free backup space"
+            return 1
+            ;;
+    esac
+    required_kb=$(( (database_bytes + 1023) / 1024 + 10240 ))
+    if [ "$free_kb" -lt "$required_kb" ]; then
+        ERROR_MSG="insufficient free space in $BACKUP_DIR: ${free_kb} KiB available, ${required_kb} KiB required"
+        return 1
+    fi
+
+    TMP_COUNTS="$BACKUP_DIR/.${DUMP_NAME}.counts.tmp.$$"
+    if ! : > "$TMP_COUNTS"; then
+        ERROR_MSG="cannot create table-count manifest"
+        return 1
+    fi
+    for table in $TABLES; do
+        row_count=$(psql -X -q -A -t -v ON_ERROR_STOP=1 \
+            -h "$PGHOST_VAL" -U "$PGUSER_VAL" -d "$PGDB_VAL" \
+            -c "SELECT count(*) FROM \"$table\";") || {
+            ERROR_MSG="cannot count rows in $table"
+            return 1
+        }
+        row_count=$(printf '%s' "$row_count" | tr -d '[:space:]')
+        case "$row_count" in
+            ''|*[!0-9]*)
+                ERROR_MSG="invalid row count for $table"
+                return 1
+                ;;
+        esac
+        if ! printf '%s=%s\n' "$table" "$row_count" >> "$TMP_COUNTS"; then
+            ERROR_MSG="cannot write table-count manifest"
+            return 1
+        fi
+    done
+    if ! chmod 600 "$TMP_COUNTS"; then
+        ERROR_MSG="cannot secure table-count manifest"
+        return 1
+    fi
+
     if ! pg_dump -h "$PGHOST_VAL" -U "$PGUSER_VAL" -d "$PGDB_VAL" -Fc -Z 6 -f "$TMP_DUMP"; then
         ERROR_MSG="pg_dump failed"
         return 1
@@ -192,6 +277,12 @@ do_backup() {
         return 1
     fi
     TMP_DUMP=
+
+    if ! mv "$TMP_COUNTS" "$BACKUP_DIR/${DUMP_NAME}.counts"; then
+        ERROR_MSG="cannot publish table-count manifest"
+        return 1
+    fi
+    TMP_COUNTS=
 
     if ! (cd "$BACKUP_DIR" && sha256sum "$DUMP_NAME" > "${DUMP_NAME}.sha256.tmp.$$"); then
         ERROR_MSG="checksum generation failed"
@@ -234,7 +325,7 @@ do_backup() {
                 if [ "$RETENTION_COUNT" -le "$KEEP_COUNT" ]; then
                     break
                 fi
-                if ! rm -f "$existing" "${existing}.sha256"; then
+                if ! rm -f "$existing" "${existing}.sha256" "${existing}.counts"; then
                     ERROR_MSG="retention pruning failed"
                     return 1
                 fi
