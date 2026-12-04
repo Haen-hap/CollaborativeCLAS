@@ -18,6 +18,7 @@ import ResultScreen from "./components/ResultScreen";
 import QrEntryPage from "./components/QrEntryPage";
 import AdminPanel from "./components/AdminPanel";
 import AnalyticsDashboard from "./components/AnalyticsDashboard";
+import ColorCodeMapView from "./components/map/ColorCodeMapView";
 import LoginView from "./components/auth/LoginView";
 import RegisterView from "./components/auth/RegisterView";
 import "./App.css";
@@ -42,6 +43,10 @@ function App() {
       saveAssessmentSession(session);
     }
   }, [session, persistenceAvailable]);
+
+  if (pathname.startsWith("/mapa")) {
+    return <ColorCodeMapView />;
+  }
 
   if (pathname.startsWith("/datos")) {
     return <AnalyticsDashboard />;

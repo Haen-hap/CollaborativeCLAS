@@ -1,6 +1,8 @@
 export const TRANSPARENT_TILE_DATA_URI =
   "data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7";
 
+export const OFFLINE_EMPTY_TILE_URL = TRANSPARENT_TILE_DATA_URI;
+
 export const PANAMA_METRO_LAND_GEOJSON = {
   type: "FeatureCollection",
   features: [

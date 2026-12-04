@@ -1,12 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
-import {
-  CircleMarker,
-  GeoJSON,
-  MapContainer,
-  Popup,
-  TileLayer,
-  Tooltip,
-} from "react-leaflet";
+import { CircleMarker, Popup, Tooltip } from "react-leaflet";
 import "leaflet/dist/leaflet.css";
 import {
   clearAdminAuthSession,
@@ -18,14 +11,9 @@ import {
   restoreAnalyticsData,
   simulateAnalyticsSample,
 } from "../api/api";
-import {
-  PANAMA_CANAL_CORRIDOR_GEOJSON,
-  PANAMA_METRO_GRID_GEOJSON,
-  PANAMA_METRO_LAND_GEOJSON,
-  TRANSPARENT_TILE_DATA_URI,
-} from "../utils/panamaOfflineBasemap";
 import { LanguageSelector, useI18n } from "../utils/i18n";
 import IntelligenceDashboard from "./admin/IntelligenceDashboard";
+import PanamaVectorMapBase from "./map/PanamaVectorMapBase";
 import "./AnalyticsDashboard.css";
 
 const LIVE_SOURCE = "LIVE_API";
@@ -282,20 +270,6 @@ export default function AnalyticsDashboard() {
     typeof navigator !== "undefined" && !navigator.onLine,
   );
   const [tilesLoaded, setTilesLoaded] = useState(false);
-
-  useEffect(() => {
-    const handleOnline = () => setTilesOffline(false);
-    const handleOffline = () => {
-      setTilesOffline(true);
-      setTilesLoaded(false);
-    };
-    window.addEventListener("online", handleOnline);
-    window.addEventListener("offline", handleOffline);
-    return () => {
-      window.removeEventListener("online", handleOnline);
-      window.removeEventListener("offline", handleOffline);
-    };
-  }, []);
 
   useEffect(() => {
     let active = true;
@@ -591,7 +565,6 @@ export default function AnalyticsDashboard() {
   const classificationShare = (count) =>
     classifiedTotal ? (count / classifiedTotal) * 100 : 0;
   const isLiveSource = source === LIVE_SOURCE;
-  const vectorOpacity = tilesLoaded ? 0 : 1;
   const action2Title =
     redZones.length === 1
       ? t("analytics.actionsPanel.item2TitleOne")
@@ -627,14 +600,13 @@ export default function AnalyticsDashboard() {
                 <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M12 21s-6-5.2-6-10a6 6 0 0 1 12 0c0 4.8-6 10-6 10z" /><circle cx="12" cy="11" r="2" /></svg>
                 {t("analytics.tabs.territorial")}
               </button>
-              <span
-                className="analytics-tab-btn is-disabled"
-                aria-disabled="true"
-                title={t("analytics.tabs.mapDisabledTitle")}
+              <a
+                className="analytics-tab-btn"
+                href="/mapa"
               >
                 <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M9 18l-6 3V6l6-3 6 3 6-3v15l-6 3-6-3z" /><path d="M9 3v15" /><path d="M15 6v15" /></svg>
                 {t("analytics.tabs.map")}
-              </span>
+              </a>
             </nav>
           </div>
 
@@ -886,27 +858,16 @@ export default function AnalyticsDashboard() {
                     <span className="analytics-panel-total">{t("analytics.map.country")}</span>
                   </div>
                 </div>
-                <MapContainer center={[9.05, -79.55]} zoom={9} scrollWheelZoom={false} className="analytics-map">
-                  <GeoJSON data={PANAMA_METRO_LAND_GEOJSON} interactive={false} style={{ color: "#91aebf", weight: 1, fillColor: "#eef2e6", fillOpacity: vectorOpacity, opacity: vectorOpacity }} />
-                  <GeoJSON data={PANAMA_CANAL_CORRIDOR_GEOJSON} interactive={false} style={{ color: "#6fa8c7", weight: 1, fillColor: "#b9dced", fillOpacity: vectorOpacity, opacity: vectorOpacity }} />
-                  <GeoJSON data={PANAMA_METRO_GRID_GEOJSON} interactive={false} style={{ color: "#7395ad", weight: 0.7, opacity: vectorOpacity * 0.35 }} />
-                  {!tilesOffline && (
-                    <TileLayer
-                      attribution='&copy; OpenStreetMap contributors'
-                      url="https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png"
-                      errorTileUrl={TRANSPARENT_TILE_DATA_URI}
-                      eventHandlers={{
-                        tileerror: () => {
-                          setTilesOffline(true);
-                          setTilesLoaded(false);
-                        },
-                        tileload: () => {
-                          setTilesOffline(false);
-                          setTilesLoaded(true);
-                        },
-                      }}
-                    />
-                  )}
+                <PanamaVectorMapBase
+                  center={[9.05, -79.55]}
+                  zoom={9}
+                  className="analytics-map"
+                  showStatus={false}
+                  tilesOffline={tilesOffline}
+                  tilesLoaded={tilesLoaded}
+                  onTilesOfflineChange={setTilesOffline}
+                  onTilesLoadedChange={setTilesLoaded}
+                >
                   {zones.map((zone) => (
                     <CircleMarker key={zone.code} center={zone.position} radius={12} pathOptions={{ color: STATUS_META[zone.status].color, fillColor: STATUS_META[zone.status].color, fillOpacity: 0.75 }}>
                       <Tooltip direction="top" offset={[0, -6]}>
@@ -915,7 +876,7 @@ export default function AnalyticsDashboard() {
                       <Popup><strong>{zone.code} · {zone.name}</strong><br />{t("analytics.map.popupStats", { total: zone.total, rate: round(zone.completionRate) })}<br />{t("analytics.map.popupStatus", { status: t(STATUS_META[zone.status].tagKey) })}</Popup>
                     </CircleMarker>
                   ))}
-                </MapContainer>
+                </PanamaVectorMapBase>
               </article>
             </section>
           </>

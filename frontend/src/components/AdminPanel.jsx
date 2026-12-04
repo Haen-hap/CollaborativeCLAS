@@ -136,6 +136,9 @@ export default function AdminPanel() {
         </nav>
 
         <div className="admin-sidebar-links">
+          <a className="admin-back-link" href="/mapa">
+            {t("admin.panel.toMap")}
+          </a>
           <a className="admin-back-link" href="/datos">
             {t("admin.panel.toAnalytics")}
           </a>
@@ -173,6 +176,9 @@ export default function AdminPanel() {
                 👤 {currentUser.name}
               </span>
             )}
+            <a className="admin-header-link" href="/mapa">
+              {t("admin.panel.toMap")}
+            </a>
             <a className="admin-header-link" href="/datos">
               {t("admin.panel.toAnalytics")}
             </a>

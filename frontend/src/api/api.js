@@ -222,6 +222,17 @@ export async function restoreAnalyticsData() {
   return handleResponse(response, "Failed to restore live analytics data", token);
 }
 
+export async function getZones({ signal } = {}) {
+  const token = getAdminAuthToken();
+  const response = await fetch(`${API_URL}/api/zones`, {
+    headers: getAuthHeaders({}, token),
+    signal,
+  });
+  return handleResponse(response, "Failed to load zones catalog", token);
+}
+
+export const getZonesCatalog = getZones;
+
 export async function getVulnerabilityRanking({ signal } = {}) {
   const token = getAdminAuthToken();
   const response = await fetch(`${API_URL}/analytics/vulnerability-ranking`, {
