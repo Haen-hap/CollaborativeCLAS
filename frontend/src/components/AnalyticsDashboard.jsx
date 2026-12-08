@@ -21,6 +21,7 @@ import { createExcelWorkbook } from "../utils/excelExport.js";
 import { LanguageSelector, useI18n } from "../utils/i18n";
 import IntelligenceDashboard from "./admin/IntelligenceDashboard";
 import PanamaVectorMapBase from "./map/PanamaVectorMapBase";
+import ScoringGuide from "./ScoringGuide";
 import "./AnalyticsDashboard.css";
 
 const LIVE_SOURCE = "LIVE_API";
@@ -798,6 +799,7 @@ export default function AnalyticsDashboard() {
                 {t("analytics.actions.lock")}
               </button>
             </div>
+            <ScoringGuide variant="dark" />
             <LanguageSelector />
           </div>
         </div>

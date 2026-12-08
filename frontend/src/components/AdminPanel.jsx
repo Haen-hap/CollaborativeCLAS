@@ -10,6 +10,7 @@ import {
   logoutAdmin,
 } from "../api/api";
 import { LanguageSelector, useI18n } from "../utils/i18n";
+import ScoringGuide from "./ScoringGuide";
 import "./AnalyticsDashboard.css";
 
 const adminPageKeys = ["audit", "backup", "network"];
@@ -182,6 +183,7 @@ export default function AdminPanel() {
             <a className="admin-header-link" href="/datos">
               {t("admin.panel.toAnalytics")}
             </a>
+            <ScoringGuide variant="light" />
             <button
               type="button"
               className="admin-logout-button"

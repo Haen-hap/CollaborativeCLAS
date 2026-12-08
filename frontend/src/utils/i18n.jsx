@@ -435,6 +435,44 @@ const FALLBACK_MESSAGES = {
     "admin.ops.network.saved": "Configuración actualizada.",
     "admin.ops.network.invalidEmpty": "Agrega al menos una red CIDR.",
     "admin.ops.network.errorSave": "No se pudo guardar: {error}",
+    "scoringGuide.button": "Guía de puntuación",
+    "scoringGuide.aria": "Abrir la guía de puntuación",
+    "scoringGuide.close": "Cerrar la guía de puntuación",
+    "scoringGuide.eyebrow": "CCLAS · PUNTAJE",
+    "scoringGuide.title": "Cómo se calcula el puntaje de CCLAS",
+    "scoringGuide.subtitle":
+      "Una explicación sencilla y visual de cómo cada respuesta se convierte en un resultado final.",
+    "scoringGuide.totalLabel": "Puntaje total",
+    "scoringGuide.points": "{points} puntos",
+    "scoringGuide.totalAria":
+      "Total de 9 puntos repartidos entre cuatro competencias",
+    "scoringGuide.max": "Máx. {max}",
+    "scoringGuide.competenciesTitle": "Cuánto aporta cada competencia",
+    "scoringGuide.competenciesNote":
+      "Cada competencia vale una cantidad fija de puntos. Juntas suman 9.",
+    "scoringGuide.c1.hint": "Reconocer letreros y símbolos comunes",
+    "scoringGuide.c2.hint": "Comprender frases cortas",
+    "scoringGuide.c3.hint": "Usar los íconos del celular",
+    "scoringGuide.c4.hint": "Mantenerse seguro en línea",
+    "scoringGuide.semaphoreTitle": "Qué significa cada nivel del semáforo",
+    "scoringGuide.level.red": "Rojo",
+    "scoringGuide.level.yellow": "Amarillo",
+    "scoringGuide.level.green": "Verde",
+    "scoringGuide.level.red.range": "0 – 3 puntos",
+    "scoringGuide.level.yellow.range": "4 – 6 puntos",
+    "scoringGuide.level.green.range": "7 – 9 puntos",
+    "scoringGuide.level.red.desc":
+      "Requiere apoyo prioritario. Se recomiendan cursos gratis y práctica guiada.",
+    "scoringGuide.level.yellow.desc":
+      "Va por buen camino. Un poco más de práctica reforzará estas habilidades.",
+    "scoringGuide.level.green.desc":
+      "Nivel sólido y autónomo. La persona puede resolver tareas cotidianas de lectura y digitales.",
+    "scoringGuide.questionsTitle": "13 preguntas, normalizadas a 9 puntos",
+    "scoringGuide.questionsNote":
+      "El juego hace 13 preguntas en cuatro habilidades. Las respuestas se ajustan automáticamente a la escala de 9 puntos y el servidor valida cada resultado antes de guardarlo.",
+    "scoringGuide.flow.questions": "13 preguntas",
+    "scoringGuide.flow.scale": "Escala de 9 puntos",
+    "scoringGuide.flow.server": "Validado por el servidor",
   },
   en: {
     "app.title": "GBM CCLAS · Nina's Route",
@@ -861,6 +899,44 @@ const FALLBACK_MESSAGES = {
     "admin.ops.network.saved": "Configuration updated.",
     "admin.ops.network.invalidEmpty": "Add at least one CIDR network.",
     "admin.ops.network.errorSave": "Could not save: {error}",
+    "scoringGuide.button": "Scoring Guide",
+    "scoringGuide.aria": "Open the scoring guide",
+    "scoringGuide.close": "Close the scoring guide",
+    "scoringGuide.eyebrow": "CCLAS · SCORING",
+    "scoringGuide.title": "How the CCLAS score is calculated",
+    "scoringGuide.subtitle":
+      "A simple, visual explanation of how each answer becomes a final result.",
+    "scoringGuide.totalLabel": "Total score",
+    "scoringGuide.points": "{points} points",
+    "scoringGuide.totalAria":
+      "Total of 9 points split across four competencies",
+    "scoringGuide.max": "Max {max}",
+    "scoringGuide.competenciesTitle": "How each competency adds up",
+    "scoringGuide.competenciesNote":
+      "Each competency is worth a fixed number of points. Together they add up to 9.",
+    "scoringGuide.c1.hint": "Recognizing common signs and symbols",
+    "scoringGuide.c2.hint": "Understanding short sentences",
+    "scoringGuide.c3.hint": "Using mobile phone icons",
+    "scoringGuide.c4.hint": "Staying safe online",
+    "scoringGuide.semaphoreTitle": "What each traffic-light level means",
+    "scoringGuide.level.red": "Red",
+    "scoringGuide.level.yellow": "Yellow",
+    "scoringGuide.level.green": "Green",
+    "scoringGuide.level.red.range": "0 – 3 points",
+    "scoringGuide.level.yellow.range": "4 – 6 points",
+    "scoringGuide.level.green.range": "7 – 9 points",
+    "scoringGuide.level.red.desc":
+      "Needs priority support. Free courses and guided practice are recommended.",
+    "scoringGuide.level.yellow.desc":
+      "On the right track. A little more practice will strengthen these skills.",
+    "scoringGuide.level.green.desc":
+      "Solid, independent level. The person can handle everyday reading and digital tasks.",
+    "scoringGuide.questionsTitle": "13 questions, normalized to 9 points",
+    "scoringGuide.questionsNote":
+      "The game asks 13 questions across four skills. Answers are automatically scaled to the 9-point total, and the server validates every result before it is saved.",
+    "scoringGuide.flow.questions": "13 questions",
+    "scoringGuide.flow.scale": "9-point scale",
+    "scoringGuide.flow.server": "Server-validated",
   },
 };
 

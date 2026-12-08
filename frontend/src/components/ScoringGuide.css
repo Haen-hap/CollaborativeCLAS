@@ -1,0 +1,560 @@
+/*
+ * Visual, non-technical scoring guide (modal + discreet trigger).
+ * Uses the official GBM palette (navy / cyan / white / gray) and the
+ * functional traffic-light colors. Palette tokens are scoped locally so
+ * the widget renders identically inside /admin and /datos.
+ */
+.scoring-guide-trigger,
+.scoring-guide-overlay {
+  --sg-navy: #0a192f;
+  --sg-cyan: #0072ce;
+  --sg-cyan-hover: #00a3e0;
+  --sg-white: #ffffff;
+  --sg-gray: #f4f6f9;
+  --sg-charcoal: #1c2530;
+  --sg-red: #ef4444;
+  --sg-amber: #f59e0b;
+  --sg-green: #10b981;
+  --sg-border: color-mix(in srgb, var(--sg-navy) 12%, var(--sg-gray));
+  --sg-border-strong: color-mix(in srgb, var(--sg-navy) 22%, var(--sg-gray));
+  --sg-muted: color-mix(in srgb, var(--sg-charcoal) 68%, var(--sg-white));
+}
+
+/* ---------- Trigger button ---------- */
+.scoring-guide-trigger {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  min-height: 32px;
+  padding: 5px 12px 5px 6px;
+  border-radius: 999px;
+  font: inherit;
+  font-size: 13px;
+  font-weight: 600;
+  line-height: 1;
+  cursor: pointer;
+  white-space: nowrap;
+  transition:
+    background 0.18s ease,
+    border-color 0.18s ease,
+    color 0.18s ease,
+    transform 0.12s ease;
+}
+
+.scoring-guide-trigger-mark {
+  display: inline-grid;
+  place-items: center;
+  width: 20px;
+  height: 20px;
+  border-radius: 999px;
+  font-size: 13px;
+  font-weight: 800;
+  line-height: 1;
+}
+
+.scoring-guide-trigger:active {
+  transform: translateY(1px);
+}
+
+.scoring-guide-trigger.is-light {
+  border: 1px solid rgba(0, 114, 206, 0.4);
+  background: rgba(0, 114, 206, 0.08);
+  color: var(--sg-cyan);
+}
+
+.scoring-guide-trigger.is-light .scoring-guide-trigger-mark {
+  background: var(--sg-cyan);
+  color: var(--sg-white);
+}
+
+.scoring-guide-trigger.is-light:hover {
+  background: var(--sg-cyan-hover);
+  border-color: var(--sg-cyan-hover);
+  color: var(--sg-white);
+}
+
+.scoring-guide-trigger.is-light:hover .scoring-guide-trigger-mark {
+  background: rgba(255, 255, 255, 0.24);
+}
+
+.scoring-guide-trigger.is-dark {
+  border: 1px solid rgba(255, 255, 255, 0.22);
+  background: rgba(255, 255, 255, 0.06);
+  color: #eaf4ff;
+}
+
+.scoring-guide-trigger.is-dark .scoring-guide-trigger-mark {
+  background: var(--sg-cyan-hover);
+  color: #06182f;
+}
+
+.scoring-guide-trigger.is-dark:hover {
+  background: rgba(255, 255, 255, 0.14);
+  border-color: rgba(255, 255, 255, 0.34);
+  color: var(--sg-white);
+}
+
+.scoring-guide-trigger:focus-visible {
+  outline: 2px solid var(--sg-cyan-hover);
+  outline-offset: 3px;
+}
+
+/* ---------- Overlay + modal ---------- */
+.scoring-guide-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 1000;
+  display: grid;
+  place-items: center;
+  padding: 20px;
+  background: rgba(10, 25, 47, 0.62);
+  backdrop-filter: blur(3px);
+  animation: scoring-guide-fade 0.16s ease;
+}
+
+.scoring-guide-modal {
+  width: min(100%, 720px);
+  max-height: min(90vh, 860px);
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  background: var(--sg-white);
+  color: var(--sg-charcoal);
+  border: 1px solid var(--sg-border-strong);
+  border-radius: 18px;
+  box-shadow: 0 30px 70px rgba(10, 25, 47, 0.45);
+  animation: scoring-guide-pop 0.18s ease;
+}
+
+.scoring-guide-header {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 22px 24px 18px;
+  background: linear-gradient(135deg, #0a192f 0%, #12315a 100%);
+  color: var(--sg-white);
+  border-bottom: 3px solid var(--sg-cyan);
+}
+
+.scoring-guide-header-text {
+  min-width: 0;
+}
+
+.scoring-guide-eyebrow {
+  margin: 0;
+  color: var(--sg-cyan-hover);
+  font-size: 11px;
+  font-weight: 800;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+}
+
+.scoring-guide-title {
+  margin: 6px 0;
+  color: var(--sg-white);
+  font-size: 22px;
+  line-height: 1.2;
+}
+
+.scoring-guide-subtitle {
+  margin: 0;
+  max-width: 52ch;
+  color: rgba(255, 255, 255, 0.78);
+  font-size: 13px;
+  line-height: 1.5;
+}
+
+.scoring-guide-close {
+  flex-shrink: 0;
+  display: grid;
+  place-items: center;
+  width: 34px;
+  height: 34px;
+  border: 1px solid rgba(255, 255, 255, 0.28);
+  border-radius: 10px;
+  background: rgba(255, 255, 255, 0.08);
+  color: var(--sg-white);
+  font-size: 20px;
+  line-height: 1;
+  cursor: pointer;
+}
+
+.scoring-guide-close:hover {
+  background: rgba(255, 255, 255, 0.18);
+}
+
+.scoring-guide-close:focus-visible {
+  outline: 2px solid var(--sg-cyan-hover);
+  outline-offset: 2px;
+}
+
+.scoring-guide-body {
+  display: flex;
+  flex-direction: column;
+  gap: 24px;
+  padding: 22px 24px 26px;
+  overflow-y: auto;
+}
+
+/* ---------- Total contribution bar ---------- */
+.scoring-guide-total {
+  padding: 16px 18px;
+  border: 1px solid var(--sg-border);
+  border-radius: 14px;
+  background: var(--sg-gray);
+}
+
+.scoring-guide-total-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 10px;
+  margin-bottom: 10px;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--sg-charcoal);
+}
+
+.scoring-guide-total-head strong {
+  font-size: 16px;
+  color: var(--sg-navy);
+}
+
+.scoring-guide-stack {
+  display: flex;
+  gap: 3px;
+  height: 42px;
+  border-radius: 10px;
+  overflow: hidden;
+}
+
+.scoring-guide-stack-seg {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  min-width: 0;
+  gap: 1px;
+  color: var(--sg-white);
+  font-size: 11px;
+  font-weight: 700;
+}
+
+.scoring-guide-stack-seg b {
+  font-size: 13px;
+}
+
+.scoring-guide-stack-seg.is-c1 {
+  background: #0a192f;
+}
+
+.scoring-guide-stack-seg.is-c2 {
+  background: #12315a;
+}
+
+.scoring-guide-stack-seg.is-c3 {
+  background: #1d6fbf;
+}
+
+.scoring-guide-stack-seg.is-c4 {
+  background: #0072ce;
+}
+
+/* ---------- Section headings ---------- */
+.scoring-guide-section-title {
+  margin: 0 0 6px;
+  color: var(--sg-navy);
+  font-size: 15px;
+}
+
+.scoring-guide-section-note {
+  margin: 0 0 14px;
+  color: var(--sg-muted);
+  font-size: 13px;
+  line-height: 1.5;
+}
+
+/* ---------- Competency cards ---------- */
+.scoring-guide-cards {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+}
+
+.scoring-guide-card {
+  padding: 14px 15px;
+  border: 1px solid var(--sg-border);
+  border-radius: 12px;
+  background: var(--sg-white);
+  box-shadow: 0 1px 2px rgba(10, 25, 47, 0.05);
+}
+
+.scoring-guide-card-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 8px;
+}
+
+.scoring-guide-badge {
+  display: inline-grid;
+  place-items: center;
+  min-width: 30px;
+  height: 24px;
+  padding: 0 8px;
+  border-radius: 7px;
+  color: var(--sg-white);
+  font-size: 11px;
+  font-weight: 800;
+  letter-spacing: 0.04em;
+}
+
+.scoring-guide-badge.is-c1 {
+  background: #0a192f;
+}
+
+.scoring-guide-badge.is-c2 {
+  background: #12315a;
+}
+
+.scoring-guide-badge.is-c3 {
+  background: #1d6fbf;
+}
+
+.scoring-guide-badge.is-c4 {
+  background: #0072ce;
+}
+
+.scoring-guide-card-max {
+  color: var(--sg-cyan);
+  font-size: 12px;
+  font-weight: 700;
+}
+
+.scoring-guide-card-name {
+  margin: 0 0 3px;
+  color: var(--sg-navy);
+  font-size: 14px;
+}
+
+.scoring-guide-card-hint {
+  margin: 0 0 10px;
+  color: var(--sg-muted);
+  font-size: 12px;
+  line-height: 1.45;
+}
+
+.scoring-guide-card-bar {
+  height: 7px;
+  border-radius: 999px;
+  background: var(--sg-gray);
+  overflow: hidden;
+}
+
+.scoring-guide-card-bar span {
+  display: block;
+  height: 100%;
+  border-radius: 999px;
+  background: linear-gradient(90deg, #0072ce, #00a3e0);
+}
+
+/* ---------- Traffic light ---------- */
+.scoring-guide-levels {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.scoring-guide-level {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+  padding: 12px 14px;
+  border: 1px solid transparent;
+  border-radius: 12px;
+}
+
+.scoring-guide-level.is-red {
+  background: #fef2f2;
+  border-color: #fecaca;
+}
+
+.scoring-guide-level.is-yellow {
+  background: #fffbeb;
+  border-color: #fde68a;
+}
+
+.scoring-guide-level.is-green {
+  background: #ecfdf5;
+  border-color: #a7f3d0;
+}
+
+.scoring-guide-level-dot {
+  flex-shrink: 0;
+  width: 16px;
+  height: 16px;
+  margin-top: 2px;
+  border-radius: 999px;
+}
+
+.scoring-guide-level.is-red .scoring-guide-level-dot {
+  background: var(--sg-red);
+  box-shadow: 0 0 0 4px rgba(239, 68, 68, 0.16);
+}
+
+.scoring-guide-level.is-yellow .scoring-guide-level-dot {
+  background: var(--sg-amber);
+  box-shadow: 0 0 0 4px rgba(245, 158, 11, 0.16);
+}
+
+.scoring-guide-level.is-green .scoring-guide-level-dot {
+  background: var(--sg-green);
+  box-shadow: 0 0 0 4px rgba(16, 185, 129, 0.16);
+}
+
+.scoring-guide-level-head {
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+}
+
+.scoring-guide-level-head strong {
+  font-size: 14px;
+}
+
+.scoring-guide-level.is-red .scoring-guide-level-head strong {
+  color: #b91c1c;
+}
+
+.scoring-guide-level.is-yellow .scoring-guide-level-head strong {
+  color: #b45309;
+}
+
+.scoring-guide-level.is-green .scoring-guide-level-head strong {
+  color: #047857;
+}
+
+.scoring-guide-level-head span {
+  color: var(--sg-muted);
+  font-size: 12px;
+  font-weight: 700;
+}
+
+.scoring-guide-level p {
+  margin: 2px 0 0;
+  color: var(--sg-charcoal);
+  font-size: 12.5px;
+  line-height: 1.45;
+}
+
+/* ---------- Normalization note ---------- */
+.scoring-guide-note {
+  padding: 16px 18px;
+  border: 1px solid var(--sg-border);
+  border-radius: 14px;
+  background: color-mix(in srgb, var(--sg-cyan) 6%, var(--sg-white));
+}
+
+.scoring-guide-note h3 {
+  margin: 0 0 6px;
+  color: var(--sg-navy);
+  font-size: 14px;
+}
+
+.scoring-guide-note p {
+  margin: 0;
+  color: var(--sg-charcoal);
+  font-size: 13px;
+  line-height: 1.55;
+}
+
+.scoring-guide-flow {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+  margin-top: 14px;
+}
+
+.scoring-guide-flow span {
+  display: inline-flex;
+  align-items: center;
+  padding: 7px 12px;
+  border: 1px solid var(--sg-border-strong);
+  border-radius: 999px;
+  background: var(--sg-white);
+  color: var(--sg-navy);
+  font-size: 12px;
+  font-weight: 700;
+}
+
+.scoring-guide-flow i {
+  color: var(--sg-cyan);
+  font-style: normal;
+  font-weight: 800;
+}
+
+.scoring-guide-flow span:last-child {
+  background: var(--sg-cyan);
+  border-color: var(--sg-cyan);
+  color: var(--sg-white);
+}
+
+/* ---------- Responsive + motion ---------- */
+@media (max-width: 640px) {
+  .scoring-guide-trigger {
+    padding: 5px;
+  }
+
+  .scoring-guide-trigger-text {
+    display: none;
+  }
+
+  .scoring-guide-overlay {
+    padding: 12px;
+  }
+
+  .scoring-guide-header {
+    padding: 18px 18px 16px;
+  }
+
+  .scoring-guide-title {
+    font-size: 19px;
+  }
+
+  .scoring-guide-body {
+    padding: 18px 18px 22px;
+  }
+
+  .scoring-guide-cards {
+    grid-template-columns: 1fr;
+  }
+}
+
+@keyframes scoring-guide-fade {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+@keyframes scoring-guide-pop {
+  from {
+    opacity: 0;
+    transform: translateY(10px) scale(0.98);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .scoring-guide-overlay,
+  .scoring-guide-modal {
+    animation: none;
+  }
+}
