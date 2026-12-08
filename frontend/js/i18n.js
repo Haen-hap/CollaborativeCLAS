@@ -697,8 +697,11 @@ const CONTENT_MESSAGES = {
 };
 
 function getSavedLanguage() {
-  try { return localStorage.getItem(LANGUAGE_KEY) === "en" ? "en" : "es"; }
-  catch (error) { return "es"; }
+  try {
+    const saved = localStorage.getItem(LANGUAGE_KEY);
+    if (saved === "es" || saved === "en") return saved;
+  } catch (error) {}
+  return "en";
 }
 let currentLanguage = getSavedLanguage();
 function t(key, values = {}) {
@@ -727,7 +730,11 @@ function setLanguage(language) {
   }
   return currentLanguage;
 }
-if (typeof document !== "undefined") updateDashboardLink();
+if (typeof document !== "undefined") {
+  document.documentElement.lang = currentLanguage;
+  document.title = t("app.title");
+  updateDashboardLink();
+}
 if (typeof window !== "undefined") {
   window.LANGUAGE_KEY = LANGUAGE_KEY;
   window.MESSAGES = MESSAGES;

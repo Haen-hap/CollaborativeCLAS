@@ -866,10 +866,12 @@ const FALLBACK_MESSAGES = {
 
 export function getSavedLanguage() {
   try {
-    return localStorage.getItem(LANGUAGE_KEY) === "en" ? "en" : "es";
+    const saved = localStorage.getItem(LANGUAGE_KEY);
+    if (saved === "es" || saved === "en") return saved;
   } catch {
-    return "es";
+    // Ignore storage access errors
   }
+  return "en";
 }
 
 export function translate(language, key, values = {}) {
