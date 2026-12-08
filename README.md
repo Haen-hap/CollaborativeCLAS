@@ -1,64 +1,65 @@
-# CCLAS · Colaborativ Literacy Assessment System
+# CCLAS · Collaborative Literacy Assessment System
 
-Complete project: **frontend** (PWA game featuring Nina + React Dashboard/Forms) + **backend** (FastAPI + PostgreSQL).
+CCLAS is an offline-first literacy assessment platform designed for field deployments. Its installable PWA guides participants through Nina's assessment and queues submissions locally when connectivity is unavailable. A React dashboard provides operational and analytical views, backed by a FastAPI service and PostgreSQL 15; Nginx serves as the single entry point on port 80.
+
+## Repository
 
 ```text
 CCLAS/
-├── backend/      FastAPI API, models, migrations (Alembic), tests, seed
-├── frontend/     PWA game (HTML + CSS + JS) + React Dashboard (/datos, /form, /login, /admin)
-└── nginx/        Reverse proxy on port 80 for LAN/Hotspot deployment
+├── backend/
+├── docs/
+├── frontend/
+├── nginx/
+├── scripts/
+├── docker-compose.yml
+└── DATABASE_DICTIONARY.md
 ```
 
-## Run everything (Docker Compose)
+## Quick Start (Docker Compose)
 
-The recommended setup runs via Docker Compose with Nginx reverse proxy on port 80:
+From the repository root, create the environment file, set strong values for the required secrets, then build and start the services:
 
 ```bash
-docker compose up -d
+cp .env.example .env
+docker compose up -d --build
 ```
 
-- Portal & Nina assessment: `http://localhost/` or LAN IP `http://10.42.0.1/`
-- React Participant Form: `http://localhost/form`
-- Administrative Dashboard: `http://localhost/datos`
-- Admin Login & Bootstrap: `http://localhost/login`
-- OpenAPI Docs (Internal): `http://127.0.0.1:8000/docs`
+Open the application at `http://localhost`. The main routes are:
 
-## Run backend locally (single server)
+| Route | Purpose |
+| --- | --- |
+| `/` | Nina's participant assessment PWA |
+| `/qr` | QR entry with automatic LAN/Hotspot address detection |
+| `/datos` | LIVE/DEMO analytics dashboard with native `.xlsx` export |
+| `/mapa` | Offline vector map covering 36 corregimientos |
+| `/form` | Participant form entry; in this V1 build, the assessment form is part of the `/` flow and `/form` redirects to `/` |
+| `/login` | Administrator sign-in |
+| `/admin` | Administration, including one-click Zero-Trust network management, SHA-256-verified backups, and audit logs |
 
-Requires Python 3.11+ and PostgreSQL.
+## Architecture & Operations
+
+Docker Compose runs six containers: `nginx`, `backend`, `frontend`, `db`, `db-backup`, and `lan-watcher`. Nginx exposes port 80 and routes traffic to the React/Vite frontend and FastAPI backend. The LAN watcher publishes the active network address for QR entry, while the PWA keeps the participant flow usable without internet access and syncs queued assessments when connectivity returns.
+
+Assessment data is designed to be anonymous and minimize personal information in support of Panama's Law 81 data-protection requirements. Administrative access combines a CIDR network gate with authentication; JWT `token_version` checks support immediate token revocation. Network updates are rejected if they would lock out the administrator making the change. Administrative operations are recorded in audit logs.
+
+The `db-backup` service creates verified PostgreSQL backups with SHA-256 checksums and retention. For disaster recovery, `scripts/backup_db.sh` creates backups and `scripts/restore_db.sh` verifies and restores them; restore defaults to a non-destructive drill, with full recovery requiring explicit confirmation.
+
+## Testing
+
+Run the backend and frontend test suites from their respective directories:
 
 ```bash
 cd backend
-python -m venv .venv && source .venv/bin/activate      # Windows: .venv\Scripts\activate
-pip install -r requirements.txt
-cp .env.example .env                                   # edit DATABASE_URL
-alembic upgrade head
-python -m scripts.seed                                 # seed reference zones and kiosks
-uvicorn app.main:app --reload
+pytest
 ```
 
-- Game: http://localhost:8000/app/
-- API and documentation: http://localhost:8000/docs
-- Kiosk: `/app/?kiosk=PTYK001` · Assisted mode: `&assisted=1`
-
-The backend serves the `frontend/` folder at `/app`, so there is no need to run a separate server or configure CORS.
-
-If you prefer to serve the frontend separately (`python3 -m http.server 8080` inside `frontend/`), edit `frontend/js/config.js` and set:
-
-```javascript
-window.CCLAS_API = "http://localhost:8000";
+```bash
+cd frontend
+npm test
 ```
 
-## How it works
+## Team
 
-- When a game is completed (or abandoned), the game sends the anonymous session to `POST /api/sessions`.
-- If there is no network connection, the session is stored in a local queue (`cclas_outbox`) and sent when the connection is restored.
-- The game has 13 questions (3+3+3+4). The backend and database expect the score from the original specification (maximum 2+2+2+3 = 9), so the frontend **scales** each challenge before sending it.
-- RED ≤3 · YELLOW 4–6 · GREEN ≥7 (out of 9). The server recalculates the total score and classification.
-- Administrative access is guarded by a 2-factor model: Network-Gate CIDR allowlist + Email/PIN authentication (`admin_users` table).
+**Engineering & Architecture** — Docker orchestration, FastAPI and PostgreSQL architecture, internationalization, state recovery, and backend operations.
 
----
-
-## 👥 Engineering & Architecture Team
-Docker Orchestration, Backend Architecture (FastAPI & PostgreSQL), i18n Engine & State Recovery.
-Frontend PWA Layout, Visual Identity & UI Design.
+**Frontend & Design** — Offline-first PWA, React dashboards and forms, visual identity, and user experience.
